@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drift_devices_all_speakers">Todos los altavoces</string>
+    <string name="drift_devices_add_to_group">Añadir al grupo</string>
+    <string name="drift_devices_remove_from_group">Quitar del grupo</string>
+    <string name="drift_devices_group_failed">Los altavoces no respondieron</string>
+    <plurals name="drift_devices_speakers">
+        <item quantity="one">%d altavoz</item>
+        <item quantity="other">%d altavoces</item>
+    </plurals>
+</resources>

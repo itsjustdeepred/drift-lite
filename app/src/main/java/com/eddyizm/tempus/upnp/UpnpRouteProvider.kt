@@ -36,6 +36,14 @@ class UpnpRouteProvider(
     @Volatile private var activeScan = false
     @Volatile private var scanInFlight = false
 
+    // Drift: a Sonos group changed (here or in the Sonos app): one route per group
+    private val groupsChanged: () -> Unit = { handler.post { if (devices.isNotEmpty()) publish() } }
+
+    init {
+        SonosGroups.controlPoint = controlPoint
+        SonosGroups.addListener(groupsChanged)
+    }
+
     private val rescan = object : Runnable {
         override fun run() {
             if (!scanning) return
@@ -58,6 +66,7 @@ class UpnpRouteProvider(
     fun release() {
         scanning = false
         activeScan = false
+        SonosGroups.removeListener(groupsChanged)
         handler.removeCallbacksAndMessages(null)
         worker.shutdown()
     }
@@ -90,6 +99,7 @@ class UpnpRouteProvider(
                     for (device in found) put(device.routeId, device)
                 }
             }
+            if (found.isNotEmpty()) SonosGroups.update(found)
             if (devices.isNotEmpty()) handler.post { publish() }
         }
     }
@@ -97,9 +107,21 @@ class UpnpRouteProvider(
     private fun publish() {
         val builder = MediaRouteProviderDescriptor.Builder()
         for ((id, device) in devices) {
+            // Drift: a Sonos group is one route, its coordinator's. The other members play along and are not
+            // offered alone, since sending them a track would pull them out of the group.
+            val group = SonosGroups.groupOf(device)
+            val coordinatorKnown = group != null && SonosGroups.devices.containsKey(group.coordinator) &&
+                devices.values.any { it.sonosId == group.coordinator }
+            if (group != null && group.size > 1 && coordinatorKnown && group.coordinator != device.sonosId) continue
+            val grouped = group != null && group.size > 1 && group.coordinator == device.sonosId
+            val extras = android.os.Bundle().apply {
+                device.sonosId?.let { putString(EXTRA_SONOS_ID, it) }
+                putInt(EXTRA_GROUP_SIZE, if (grouped) group!!.size else 1)
+            }
             builder.addRoute(
-                MediaRouteDescriptor.Builder(id, device.friendlyName.ifBlank { "UPnP renderer" })
+                MediaRouteDescriptor.Builder(id, if (grouped) group!!.name else device.friendlyName.ifBlank { "UPnP renderer" })
                     .setDescription(device.modelName.ifBlank { device.manufacturer })
+                    .setExtras(extras)
                     .addControlFilter(CONTROL_FILTER)
                     .setPlaybackType(MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE)
                     // Fixed, since UpnpPlayer carries the volume through the session once the renderer reports one.
@@ -128,6 +150,10 @@ class UpnpRouteProvider(
         private const val TAG = "UpnpRouteProvider"
 
         const val CATEGORY_UPNP = "com.eddyizm.tempus.UPNP"
+
+        /** Route extras: the Sonos player id, and how many speakers the route plays on. */
+        const val EXTRA_SONOS_ID = "drift.sonos_id"
+        const val EXTRA_GROUP_SIZE = "drift.group_size"
 
         private val CONTROL_FILTER = IntentFilter().apply { addCategory(CATEGORY_UPNP) }
 

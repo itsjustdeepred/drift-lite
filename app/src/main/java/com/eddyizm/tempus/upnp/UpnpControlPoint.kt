@@ -203,6 +203,46 @@ open class UpnpControlPoint(
     fun volumeMax(device: UpnpDevice): Int? =
         device.scpdUrls[UpnpDevice.RENDERING_CONTROL]?.let { get(it) }?.let { volumeMaxOf(it) }
 
+    // ------------------------------------------------------------------ Sonos groups
+
+    /** Every Sonos group as the players see it. Any Sonos answers for the whole household. */
+    fun zoneGroups(device: UpnpDevice): List<SonosGroup> {
+        val base = device.sonosBase ?: return emptyList()
+        val state = soap("$base/ZoneGroupTopology/Control", UpnpDevice.ZONE_GROUP_TOPOLOGY, "GetZoneGroupState", emptyList())["ZoneGroupState"]
+        return SonosGroup.parse(state.orEmpty())
+    }
+
+    /** [member] leaves whatever it plays and follows [coordinatorId] in sync. */
+    fun joinGroup(member: UpnpDevice, coordinatorId: String) {
+        soap(requireAvTransport(member), UpnpDevice.AV_TRANSPORT, "SetAVTransportURI",
+            listOf("InstanceID" to "0", "CurrentURI" to "x-rincon:$coordinatorId", "CurrentURIMetaData" to ""))
+    }
+
+    /** [member] leaves its group and goes quiet on its own. */
+    fun leaveGroup(member: UpnpDevice) {
+        soap(requireAvTransport(member), UpnpDevice.AV_TRANSPORT, "BecomeCoordinatorOfStandaloneGroup", listOf("InstanceID" to "0"))
+    }
+
+    /** Volume of the whole group (0..100), asked of its coordinator. */
+    fun groupVolume(coordinator: UpnpDevice): Int? =
+        soap(requireGroupRendering(coordinator), UpnpDevice.GROUP_RENDERING_CONTROL, "GetGroupVolume", listOf("InstanceID" to "0"))["CurrentVolume"]
+            ?.trim()?.toIntOrNull()
+
+    /** The snapshot keeps each speaker's share of the group volume as it was. */
+    fun setGroupVolume(coordinator: UpnpDevice, volume: Int) {
+        val control = requireGroupRendering(coordinator)
+        soap(control, UpnpDevice.GROUP_RENDERING_CONTROL, "SnapshotGroupVolume", listOf("InstanceID" to "0"))
+        soap(control, UpnpDevice.GROUP_RENDERING_CONTROL, "SetGroupVolume", listOf("InstanceID" to "0", "DesiredVolume" to volume.coerceIn(0, 100).toString()))
+    }
+
+    fun setRelativeGroupVolume(coordinator: UpnpDevice, adjustment: Int) {
+        soap(requireGroupRendering(coordinator), UpnpDevice.GROUP_RENDERING_CONTROL, "SetRelativeGroupVolume",
+            listOf("InstanceID" to "0", "Adjustment" to adjustment.toString()))
+    }
+
+    private fun requireGroupRendering(device: UpnpDevice): String =
+        device.controlUrls[UpnpDevice.GROUP_RENDERING_CONTROL] ?: throw UpnpException(501, "no GroupRenderingControl on ${device.friendlyName}")
+
     /** Returns the subscription id and the seconds the renderer granted. */
     fun subscribe(eventUrl: String, callbackUrl: String): Pair<String, Long> = subscription(
         Request.Builder().url(eventUrl).method("SUBSCRIBE", null)

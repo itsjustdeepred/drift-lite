@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drift_devices_all_speakers">Toutes les enceintes</string>
+    <string name="drift_devices_add_to_group">Ajouter au groupe</string>
+    <string name="drift_devices_remove_from_group">Retirer du groupe</string>
+    <string name="drift_devices_group_failed">Les enceintes n\'ont pas répondu</string>
+    <plurals name="drift_devices_speakers">
+        <item quantity="one">%d enceinte</item>
+        <item quantity="other">%d enceintes</item>
+    </plurals>
+</resources>

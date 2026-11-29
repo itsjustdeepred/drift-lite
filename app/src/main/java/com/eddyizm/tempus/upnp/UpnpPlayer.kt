@@ -457,11 +457,25 @@ class UpnpPlayer(
         invalidateLater()
     }
 
-    override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int): ListenableFuture<*> = setVolume { deviceVolume }
+    // Drift: on a Sonos group the keys move the whole group, each speaker keeping its share.
+    private fun grouped(): Boolean = SonosGroups.sizeOf(device) > 1
 
-    override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> = setVolume { it + volumeStep() }
+    override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int): ListenableFuture<*> =
+        if (grouped()) groupVolume { controlPoint.setGroupVolume(device, deviceVolume) } else setVolume { deviceVolume }
 
-    override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> = setVolume { it - volumeStep() }
+    override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> =
+        if (grouped()) groupVolume { controlPoint.setRelativeGroupVolume(device, volumeStep()) } else setVolume { it + volumeStep() }
+
+    override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> =
+        if (grouped()) groupVolume { controlPoint.setRelativeGroupVolume(device, -volumeStep()) } else setVolume { it - volumeStep() }
+
+    private fun groupVolume(call: () -> Unit): ListenableFuture<*> {
+        volumeWorker.execute {
+            if (released) return@execute
+            try { call() } catch (e: Exception) { Log.w(TAG, "group did not take the volume", e) }
+        }
+        return Futures.immediateVoidFuture()
+    }
 
     // Sonos counts 0..100, and one step per key press meant a hundred presses; about 25 presses end to end.
     private fun volumeStep(): Int = (maxVolume / 25).coerceAtLeast(1)

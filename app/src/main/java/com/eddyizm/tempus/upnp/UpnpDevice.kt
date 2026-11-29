@@ -24,11 +24,26 @@ data class UpnpDevice(
     // UDN when declared, since the device may answer from another port.
     val routeId: String get() = udn.ifBlank { "$location|$friendlyName" }
 
+    /** Sonos player id (RINCON_…) of a Sonos media renderer, null for any other device. */
+    val sonosId: String? get() = SONOS_UDN.find(udn)?.groupValues?.get(1)
+
+    /** The room name a Sonos gives its renderer ("Kitchen - Sonos Era 100 Media Renderer - RINCON_…"). */
+    val roomName: String get() = friendlyName.substringBefore(" - ").ifBlank { friendlyName }
+
+    /** Sonos topology and group volume live on the player's root device, at fixed paths of the same host. */
+    val sonosBase: String? get() = if (sonosId == null) null else runCatching {
+        val u = URI(location); "${u.scheme}://${u.host}:${u.port}"
+    }.getOrNull()
+
     companion object {
         private const val TAG = "UpnpDevice"
 
         const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
         const val RENDERING_CONTROL = "urn:schemas-upnp-org:service:RenderingControl:1"
+        const val GROUP_RENDERING_CONTROL = "urn:schemas-upnp-org:service:GroupRenderingControl:1"
+        const val ZONE_GROUP_TOPOLOGY = "urn:schemas-upnp-org:service:ZoneGroupTopology:1"
+
+        private val SONOS_UDN = Regex("^uuid:(RINCON_[0-9A-Fa-f]+)_MR$")
 
         // One device per element that declares services, since a multi zone receiver publishes one per zone.
         @JvmStatic

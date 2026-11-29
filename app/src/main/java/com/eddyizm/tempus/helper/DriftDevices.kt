@@ -57,6 +57,9 @@ import com.eddyizm.tempus.upnp.UpnpRouteProvider
 import com.eddyizm.tempus.util.CastSupport
 import com.eddyizm.tempus.util.Preferences
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Drift: Spotify-style "Play on". Phone and Bluetooth (LIVE_AUDIO), Chromecast and
@@ -142,9 +145,16 @@ object DriftDevices {
         if (r.isDefault) ctx.getString(R.string.drift_devices_this_phone)
         else UPNP_NAME.find(r.name)?.groupValues?.get(1)?.takeIf { r.supportsControlCategory(UpnpRouteProvider.CATEGORY_UPNP) } ?: r.name
 
+    /** Sonos player id of a Sonos route (for a group, its coordinator), null otherwise. */
+    internal fun sonosId(r: MediaRouter.RouteInfo): String? =
+        r.extras?.getString(UpnpRouteProvider.EXTRA_SONOS_ID)?.takeIf { r.supportsControlCategory(UpnpRouteProvider.CATEGORY_UPNP) }
+
+    internal fun groupSize(r: MediaRouter.RouteInfo): Int = r.extras?.getInt(UpnpRouteProvider.EXTRA_GROUP_SIZE, 1) ?: 1
+
     internal fun kind(ctx: Context, r: MediaRouter.RouteInfo): String = when {
         r.isDefault -> ctx.getString(R.string.drift_devices_phone_speaker)
         r.isBluetooth -> "Bluetooth"
+        groupSize(r) > 1 -> "Sonos · " + ctx.resources.getQuantityString(R.plurals.drift_devices_speakers, groupSize(r), groupSize(r))
         r.supportsControlCategory(UpnpRouteProvider.CATEGORY_UPNP) ->
             UPNP_NAME.find(r.name)?.groupValues?.get(2)
                 ?.substringBefore(" Media Renderer")?.substringBefore(" - RINCON")?.trim()?.ifBlank { null } ?: "Sonos / DLNA"
@@ -175,6 +185,46 @@ private fun DevicesContent(onDone: () -> Unit) {
     val router = remember { MediaRouter.getInstance(ctx.applicationContext) }
     val sel = remember { DriftDevices.selector(ctx) }
     var tick by remember { mutableIntStateOf(0) }
+
+    // Drift: Sonos groups changed (here or in the Sonos app)
+    DisposableEffect(Unit) {
+        val l: () -> Unit = { tick++ }
+        com.eddyizm.tempus.upnp.SonosGroups.addListener(l)
+        onDispose { com.eddyizm.tempus.upnp.SonosGroups.removeListener(l) }
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun groupChange(call: () -> Boolean) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { call() }
+            if (!ok) android.widget.Toast.makeText(ctx, R.string.drift_devices_group_failed, android.widget.Toast.LENGTH_SHORT).show()
+            tick++
+        }
+    }
+
+    /**
+     * "−" on the speaker the music is sent to: the music moves to the next speaker of the group, which takes the lead.
+     * That speaker leaves the group first, so it gets a route of its own; Drift then moves playback onto it (as when
+     * picking any device) and the rest of the group joins it again.
+     */
+    fun handOver(old: String, group: com.eddyizm.tempus.upnp.SonosGroup) {
+        val next = group.members.firstOrNull { it.id != old }?.id ?: return
+        val others = group.members.map { it.id }.filter { it != old && it != next }
+        scope.launch {
+            if (!withContext(Dispatchers.IO) { com.eddyizm.tempus.upnp.SonosGroups.leave(next) }) {
+                android.widget.Toast.makeText(ctx, R.string.drift_devices_group_failed, android.widget.Toast.LENGTH_SHORT).show(); return@launch
+            }
+            var route: MediaRouter.RouteInfo? = null
+            for (i in 0 until 30) {
+                route = router.routes.firstOrNull { DriftDevices.sonosId(it) == next }
+                if (route != null) break
+                kotlinx.coroutines.delay(150)
+            }
+            if (route == null) { android.widget.Toast.makeText(ctx, R.string.drift_devices_group_failed, android.widget.Toast.LENGTH_SHORT).show(); return@launch }
+            route.select()
+            if (others.isNotEmpty()) withContext(Dispatchers.IO) { others.forEach { com.eddyizm.tempus.upnp.SonosGroups.join(it, next) } }
+            tick++
+        }
+    }
 
     // Active discovery only while the sheet is open; every change redraws the list
     DisposableEffect(Unit) {
@@ -215,7 +265,15 @@ private fun DevicesContent(onDone: () -> Unit) {
         Spacer(Modifier.height(18.dp))
         Text(stringResource(R.string.drift_devices_current), color = Sub, fontSize = 13.sp)
         Spacer(Modifier.height(10.dp))
-        CurrentDevice(current, router, onDisconnect = { router.unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED); onDone() })
+        // name, kind and group passed as values: the route object stays the same when a group changes,
+        // and Compose would skip redrawing the card
+        val curSonos = DriftDevices.sonosId(current)
+        CurrentDevice(current, DriftDevices.name(ctx, current), DriftDevices.kind(ctx, current),
+            curSonos, com.eddyizm.tempus.upnp.SonosGroups.groupOf(curSonos), router, onDisconnect = { router.unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED); onDone() },
+            onRemove = { id ->
+                val g = com.eddyizm.tempus.upnp.SonosGroups.groupOf(curSonos)
+                if (id == curSonos && g != null && g.size > 1) handOver(id, g) else groupChange { com.eddyizm.tempus.upnp.SonosGroups.leave(id) }
+            })
 
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,9 +285,15 @@ private fun DevicesContent(onDone: () -> Unit) {
         if (DriftDevices.isRemote(current) || current.isBluetooth) {
             DeviceRow(router.defaultRoute, stringResource(R.string.drift_devices_this_phone), connecting = false) { router.defaultRoute.select(); onDone() }
         }
+        // Drift: with a Sonos playing, every other single Sonos can join it ("+")
+        val coordinator = DriftDevices.sonosId(current)
         routes.forEach { r ->
             val connecting = r.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING
-            DeviceRow(r, DriftDevices.name(ctx, r), connecting) { r.select(); if (!DriftDevices.isRemote(r)) onDone() }
+            val member = DriftDevices.sonosId(r)
+            val canJoin = coordinator != null && member != null && member != coordinator && DriftDevices.groupSize(r) == 1
+            DeviceRow(r, DriftDevices.name(ctx, r), connecting,
+                onAdd = if (canJoin) ({ groupChange { com.eddyizm.tempus.upnp.SonosGroups.join(member!!, coordinator!!) } }) else null,
+            ) { r.select(); if (!DriftDevices.isRemote(r)) onDone() }
         }
         if (routes.isEmpty()) {
             Text(stringResource(R.string.drift_devices_searching),
@@ -240,16 +304,18 @@ private fun DevicesContent(onDone: () -> Unit) {
 }
 
 @Composable
-private fun CurrentDevice(r: MediaRouter.RouteInfo, router: MediaRouter, onDisconnect: () -> Unit) {
+private fun CurrentDevice(r: MediaRouter.RouteInfo, name: String, kind: String, sonos: String?, group: com.eddyizm.tempus.upnp.SonosGroup?,
+                          router: MediaRouter, onDisconnect: () -> Unit, onRemove: (String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(RowBg).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(DriftDevices.icon(r)), null, tint = Green, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(DriftDevices.name(ctx, r), color = Green, fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(DriftDevices.kind(ctx, r), color = Sub, fontSize = 13.sp)
+                // a group names every speaker: it wraps instead of being cut
+                Text(name, color = Green, fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                Text(kind, color = Sub, fontSize = 13.sp)
             }
             if (DriftDevices.isRemote(r)) {
                 Text(stringResource(R.string.drift_devices_disconnect), color = Hi, fontSize = 14.sp, fontWeight = FontWeight.Bold,
@@ -257,7 +323,8 @@ private fun CurrentDevice(r: MediaRouter.RouteInfo, router: MediaRouter, onDisco
                         .padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
-        if (DriftDevices.isRemote(r) && r.volumeHandling == MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE && r.volumeMax > 0) {
+        if (sonos != null) SonosVolumes(sonos, group, onRemove)
+        else if (DriftDevices.isRemote(r) && r.volumeHandling == MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE && r.volumeMax > 0) {
             var v by remember(r.id) { mutableFloatStateOf(r.volume.toFloat()) }
             Spacer(Modifier.height(6.dp))
             Slider(
@@ -269,8 +336,78 @@ private fun CurrentDevice(r: MediaRouter.RouteInfo, router: MediaRouter, onDisco
     }
 }
 
+/** Sends only the newest value while one is on its way, so a dragged slider does not queue a hundred calls. */
+private class Latest(private val scope: kotlinx.coroutines.CoroutineScope, private val send: (Int) -> Unit) {
+    private var want: Int? = null
+    private var busy = false
+    fun set(v: Int) {
+        synchronized(this) {
+            want = v
+            if (busy) return
+            busy = true
+        }
+        scope.launch(Dispatchers.IO) {
+            while (true) {
+                val x = synchronized(this@Latest) { want.also { want = null } ?: run { busy = false; null } } ?: break
+                send(x)
+            }
+        }
+    }
+}
+
+/**
+ * Drift: volume of a Sonos. Alone: one slider. In a group: the whole group first, then each speaker
+ * with its own slider and "−" to take it out (on the lead speaker the music moves to the next one).
+ */
 @Composable
-private fun DeviceRow(r: MediaRouter.RouteInfo, name: String, connecting: Boolean, onClick: () -> Unit) {
+private fun SonosVolumes(coordinator: String, group: com.eddyizm.tempus.upnp.SonosGroup?, onRemove: (String) -> Unit) {
+    val members = group?.members ?: listOf(com.eddyizm.tempus.upnp.SonosGroup.Member(coordinator, ""))
+    val key = members.joinToString { it.id }
+    var vols by remember { androidx.compose.runtime.mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var all by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    var reread by remember { mutableIntStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(key, reread) {
+        if (reread > 0) kotlinx.coroutines.delay(400)
+        withContext(Dispatchers.IO) {
+            vols = members.mapNotNull { m -> com.eddyizm.tempus.upnp.SonosGroups.volume(m.id)?.let { m.id to it } }.toMap()
+            all = if (members.size > 1) com.eddyizm.tempus.upnp.SonosGroups.groupVolume(coordinator) else null
+        }
+    }
+    val groupSender = remember(coordinator) { Latest(scope) { com.eddyizm.tempus.upnp.SonosGroups.setGroupVolume(coordinator, it) } }
+    val senders = remember(key) { members.associate { m -> m.id to Latest(scope) { com.eddyizm.tempus.upnp.SonosGroups.setVolume(m.id, it) } } }
+    Spacer(Modifier.height(6.dp))
+    if (members.size > 1) {
+        all?.let { a ->
+            Text(stringResource(R.string.drift_devices_all_speakers), color = Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            VolumeSlider(a) { v -> all = v; groupSender.set(v) }
+            // the speakers move with the group: read them again once it stops
+            androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(600); reread++ }
+        }
+        members.sortedBy { if (it.id == coordinator) 0 else 1 }.forEach { m ->
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_drift_speaker), null, tint = Sub, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(m.name, color = Hi, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // on the lead speaker too: the music then moves to the next one
+                Icon(painterResource(R.drawable.ic_minus), stringResource(R.string.drift_devices_remove_from_group), tint = Hi,
+                    modifier = Modifier.clip(CircleShape).background(ChipBg).clickable { onRemove(m.id) }.padding(6.dp).size(16.dp))
+            }
+            vols[m.id]?.let { v -> VolumeSlider(v) { x -> vols = vols + (m.id to x); senders[m.id]?.set(x) } }
+        }
+    } else vols[coordinator]?.let { v -> VolumeSlider(v) { x -> vols = vols + (coordinator to x); senders[coordinator]?.set(x) } }
+}
+
+@Composable
+private fun VolumeSlider(value: Int, onChange: (Int) -> Unit) {
+    Slider(
+        value = value.toFloat(), valueRange = 0f..100f, onValueChange = { onChange(it.toInt()) },
+        colors = SliderDefaults.colors(thumbColor = if (DriftColors.dark) Color.White else Green, activeTrackColor = Green, inactiveTrackColor = SliderTrack),
+    )
+}
+
+@Composable
+private fun DeviceRow(r: MediaRouter.RouteInfo, name: String, connecting: Boolean, onAdd: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !connecting) { onClick() }
             .padding(vertical = 12.dp, horizontal = 4.dp),
@@ -284,5 +421,8 @@ private fun DeviceRow(r: MediaRouter.RouteInfo, name: String, connecting: Boolea
             Text(if (connecting) stringResource(R.string.drift_devices_connecting) else DriftDevices.kind(LocalContext.current, r), color = Sub, fontSize = 13.sp)
         }
         if (connecting) CircularProgressIndicator(Modifier.size(18.dp), color = Green, strokeWidth = 2.dp)
+        // Drift: "+" = play here too, together with the current Sonos
+        else if (onAdd != null) Icon(painterResource(R.drawable.ic_add), stringResource(R.string.drift_devices_add_to_group), tint = Hi,
+            modifier = Modifier.clip(CircleShape).background(ChipBg).clickable { onAdd() }.padding(8.dp).size(18.dp))
     }
 }

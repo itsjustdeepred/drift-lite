@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drift_devices_all_speakers">Todas as colunas</string>
+    <string name="drift_devices_add_to_group">Adicionar ao grupo</string>
+    <string name="drift_devices_remove_from_group">Remover do grupo</string>
+    <string name="drift_devices_group_failed">As colunas não responderam</string>
+    <plurals name="drift_devices_speakers">
+        <item quantity="one">%d coluna</item>
+        <item quantity="other">%d colunas</item>
+    </plurals>
+</resources>
