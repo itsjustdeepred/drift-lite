@@ -56,7 +56,7 @@ class TrackActions(
     val openArtist: (String) -> Unit,
 )
 
-/** Drift Lite: the track "⋮" menu. [extra] = additional entries (e.g. "Remove from playlist"). */
+/** Drift Lite: the track "⋮" menu, an icon on every entry. [extra] = removal entries (e.g. "Remove from playlist"). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiteTrackMenu(id: String, actions: TrackActions, onDismiss: () -> Unit, extra: List<Pair<String, () -> Unit>> = emptyList()) {
@@ -75,28 +75,32 @@ fun LiteTrackMenu(id: String, actions: TrackActions, onDismiss: () -> Unit, extr
             Text(t.artist, color = LLo, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
             val liked = LiteTracks.isLiked(id)
             val offline = LiteTracks.isDownloaded(id)
-            // Triple(label, action, closes the menu): the playlist picker keeps it open
+            // label, icon, action, closes the menu: the playlist picker keeps it open
+            data class Item(val label: String, val icon: Int, val action: () -> Unit, val closes: Boolean = true)
             val items = buildList {
-                add(Triple(stringResource(R.string.lite_play_next), { actions.playNext(id); toast(R.string.lite_play_next) }, true))
-                add(Triple(stringResource(R.string.lite_add_to_queue), { actions.addToQueue(id); toast(R.string.lite_added_to_queue) }, true))
-                add(Triple(stringResource(R.string.lite_add_to_playlist), { picker = true }, false))
-                add(Triple(stringResource(if (liked) R.string.lite_unlike else R.string.lite_like), {
+                add(Item(stringResource(R.string.lite_play_next), R.drawable.ic_skip_next, { actions.playNext(id); toast(R.string.lite_play_next) }))
+                add(Item(stringResource(R.string.lite_add_to_queue), R.drawable.ic_queue, { actions.addToQueue(id); toast(R.string.lite_added_to_queue) }))
+                add(Item(stringResource(R.string.lite_add_to_playlist), R.drawable.ic_playlist_add, { picker = true }, closes = false))
+                add(Item(stringResource(if (liked) R.string.lite_unlike else R.string.lite_like), if (liked) R.drawable.ic_favorite else R.drawable.ic_favorites_outlined, {
                     LiteTracks.setLiked(id, !liked)
                     com.eddyizm.tempus.util.FavoriteRegistry.set(com.eddyizm.tempus.util.FavoriteRegistry.Kind.SONG, id, !liked)
                     toast(if (liked) R.string.lite_unliked else R.string.lite_liked_done)
-                }, true))
-                add(Triple(stringResource(if (offline) R.string.lite_remove_download else R.string.lite_download), {
+                }))
+                add(Item(stringResource(if (offline) R.string.lite_remove_download else R.string.lite_download), if (offline) R.drawable.ic_delete else R.drawable.ic_download, {
                     if (offline) { LiteTracks.delete(id); toast(R.string.lite_download_removed) }
                     else { LiteDownloads.enqueue(listOf(id)); toast(R.string.lite_download_started) }
-                }, true))
-                add(Triple(stringResource(R.string.lite_go_to_artist), { actions.openArtist(t.artist) }, true))
-                extra.forEach { (label, action) -> add(Triple(label, action, true)) }
+                }))
+                add(Item(stringResource(R.string.lite_go_to_artist), R.drawable.ic_artists, { actions.openArtist(t.artist) }))
+                extra.forEach { (label, action) -> add(Item(label, R.drawable.ic_minus, action)) }
             }
-            items.forEach { (label, action, closes) ->
-                Text(label, color = LHi, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().clickable {
-                    action()
-                    if (closes) onDismiss()
-                }.padding(horizontal = 20.dp, vertical = 14.dp))
+            items.forEach { it ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    it.action()
+                    if (it.closes) onDismiss()
+                }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(it.icon), null, tint = LHi, modifier = Modifier.size(22.dp))
+                    Text(it.label, color = LHi, fontSize = 16.sp, modifier = Modifier.padding(start = 20.dp))
+                }
             }
         }
     }

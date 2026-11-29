@@ -1,5 +1,8 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.SearchSuggest
+import com.eddyizm.tempus.ui.components.SearchSuggestionRow
+import androidx.compose.ui.focus.onFocusChanged
 import com.eddyizm.tempus.ui.components.SpotifyCard
 
 import com.eddyizm.tempus.ui.components.NameDialog
@@ -180,6 +183,23 @@ class LiteSearchFragment : LiteFragment() {
             }
             loading = false
         }
+        // suggestions while typing: recent searches, then your songs and artists, then the online catalog
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        var focused by remember { mutableStateOf(false) }
+        var suggestions by remember { mutableStateOf<List<SearchSuggest.S>>(emptyList()) }
+        var historyTick by remember { mutableStateOf(0) }
+        var tfv by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+        if (tfv.text != q) tfv = androidx.compose.ui.text.input.TextFieldValue(q, androidx.compose.ui.text.TextRange(q.length))
+        LaunchedEffect(q, historyTick) {
+            val t = q.trim()
+            if (t.isEmpty()) { suggestions = SearchSuggest.recentFor("", 8); return@LaunchedEffect }
+            val recent = SearchSuggest.recentFor(t)
+            val local = withContext(Dispatchers.IO) { localSuggestions(t) }
+            suggestions = SearchSuggest.merge(recent, local, emptyList(), typed = t)
+            delay(150)
+            suggestions = SearchSuggest.merge(recent, local, withContext(Dispatchers.IO) { SearchSuggest.online(t) }, typed = t)
+        }
+        fun used(x: String = q) = SearchSuggest.remember(x)
         LazyColumn(Modifier.fillMaxSize().background(LBg).imePadding(), contentPadding = PaddingValues(bottom = 180.dp)) {
             item {
                 Text(stringResource(R.string.lite_search), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.statusBarsPadding().padding(16.dp))
@@ -187,18 +207,30 @@ class LiteSearchFragment : LiteFragment() {
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                         if (q.isEmpty()) Text(stringResource(R.string.lite_search_hint), color = Color(0xFF55555F), fontSize = 16.sp)
-                        BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                            cursorBrush = SolidColor(Color.Black), modifier = Modifier.fillMaxWidth())
+                        BasicTextField(tfv, { tfv = it; if (it.text != q) q = it.text }, singleLine = true, textStyle = TextStyle(color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { used(); focus.clearFocus() }),
+                            cursorBrush = SolidColor(Color.Black), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
                     }
+                    if (q.isNotEmpty()) Text("✕", color = Color(0xFF121212), fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { q = "" }.padding(horizontal = 10.dp, vertical = 6.dp))
                     RecognizeButton(tint = Color(0xFF121212), size = 40)
                 }
-                if (loading && songs.isEmpty() && artists.isEmpty()) com.eddyizm.tempus.ui.components.DriftLoader(Modifier.fillMaxWidth().height(360.dp))
             }
+            if (focused && suggestions.isNotEmpty()) {
+                item { Spacer(Modifier.height(6.dp)) }
+                items(suggestions, key = { "sg:" + it.kind + it.key }) { sg ->
+                    SearchSuggestionRow(sg,
+                        onPick = { q = it.query; used(it.query); focus.clearFocus() },
+                        onFill = { q = it.query + " " },
+                        onForget = { SearchSuggest.forget(it.query); historyTick++ })
+                }
+            }
+            if (loading && songs.isEmpty() && artists.isEmpty()) item { com.eddyizm.tempus.ui.components.DriftLoader(Modifier.fillMaxWidth().height(360.dp)) }
             if (artists.isNotEmpty()) item {
                 Section(stringResource(R.string.lite_artists))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(artists) { a ->
-                        Column(Modifier.width(104.dp).clickable { open("dzartist:${a.id}", a.name, a.picture) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(104.dp).clickable { used(); open("dzartist:${a.id}", a.name, a.picture) }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(104.dp).clip(CircleShape).background(LCard)) {
                                 if (a.picture != null) GlideImage(a.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             }
@@ -211,7 +243,7 @@ class LiteSearchFragment : LiteFragment() {
                 Section(stringResource(R.string.lite_albums))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(albums) { a ->
-                        SpotifyCard(DriftSpotify.Entry("dzalbum:${a.id}", "", a.title, a.cover, 0, sub = a.artist)) { open("dzalbum:${a.id}", a.title, a.cover) }
+                        SpotifyCard(DriftSpotify.Entry("dzalbum:${a.id}", "", a.title, a.cover, 0, sub = a.artist)) { used(); open("dzalbum:${a.id}", a.title, a.cover) }
                     }
                 }
             }
@@ -221,6 +253,7 @@ class LiteSearchFragment : LiteFragment() {
                 val rid = remember(s) { LiteTracks.register(s.title, s.artist, s.duration, s.cover) }
                 if (menu) LiteTrackMenu(rid, actions, { menu = false })
                 TrackRow(s.title, s.artist, s.cover, s.duration, onMenu = { menu = true }) {
+                    used()
                     val ids = songs.map { LiteTracks.register(it.title, it.artist, it.duration, it.cover) }
                     play(ids, i)
                 }
@@ -230,6 +263,16 @@ class LiteSearchFragment : LiteFragment() {
             }
         }
     }
+}
+
+/** What is already on the phone and starts like [q]: followed artists, then liked, saved and most played songs. */
+private fun localSuggestions(q: String): List<SearchSuggest.S> {
+    val artists = LiteCatalog.followedArtists().map { it.name }.filter { SearchSuggest.matches(q, it) }.take(2)
+        .map { SearchSuggest.S(it, null, SearchSuggest.What.ARTIST, SearchSuggest.Kind.LOCAL) }
+    val songs = (LiteTracks.liked() + LiteTracks.downloaded() + LiteTracks.mostPlayed(50))
+        .filter { SearchSuggest.matches(q, it.title + " " + it.artist) }.distinctBy { it.id }.take(4)
+        .map { SearchSuggest.S(it.title, it.artist, SearchSuggest.What.SONG, SearchSuggest.Kind.LOCAL) }
+    return artists + songs
 }
 
 // ------------------------------------------------------------------------------------------ Library

@@ -83,12 +83,12 @@ class LiteForYouFragment : LiteFragment() {
                         Text("⋮", color = LHi, fontSize = 24.sp, modifier = Modifier.clip(CircleShape).clickable { menuOpen = true }.padding(horizontal = 16.dp, vertical = 8.dp))
                         DropdownMenu(menuOpen, { menuOpen = false }) {
                             var scrobble by remember { mutableStateOf(LiteLastFm.scrobbling) }
-                            DropdownMenuItem(text = { Text(stringResource(if (scrobble) R.string.lite_fy_scrobble_off else R.string.lite_fy_scrobble_on)) }, onClick = {
+                            DropdownMenuItem(text = { Text(stringResource(if (scrobble) R.string.lite_fy_scrobble_off else R.string.lite_fy_scrobble_on)) }, leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_sync), null, modifier = Modifier.size(20.dp)) }, onClick = {
                                 LiteLastFm.scrobbling = !scrobble; scrobble = !scrobble; menuOpen = false
                                 toast(ctx.getString(if (scrobble) R.string.lite_fy_scrobble_now_on else R.string.lite_fy_scrobble_now_off))
                             })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.lite_fy_refresh)) }, onClick = { menuOpen = false; refresh++ })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.lite_fy_disconnect)) }, onClick = { menuOpen = false; LiteLastFm.logout() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.lite_fy_refresh)) }, leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_refresh), null, modifier = Modifier.size(20.dp)) }, onClick = { menuOpen = false; refresh++ })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.lite_fy_disconnect)) }, leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_logout), null, modifier = Modifier.size(20.dp)) }, onClick = { menuOpen = false; LiteLastFm.logout() })
                         }
                     }
                 }
