@@ -37,6 +37,8 @@ object FlavorHooks {
 
     /** URL a network speaker can play for a phone song (relayed by the phone). */
     @JvmStatic fun speakerUrl(id: String): String? = LiteStreamServer.urlFor(id)
+    /** The speaker session is over: stop relaying (not called by the shared code yet). */
+    @JvmStatic fun stopSpeakerServer() = LiteStreamServer.stop()
 
     /** The player's source for phone songs: the real YouTube URL is resolved only when the track opens. */
     @JvmStatic fun mediaSource(item: MediaItem): MediaSource? {
@@ -95,7 +97,7 @@ object FlavorHooks {
     /** Android Auto: no personal mixes without a server. */
     @JvmStatic fun autoMixesAvailable(): Boolean = false
     @JvmStatic fun autoMixes(): List<com.eddyizm.tempus.service.DriftAuto.Mix>? = null
-    /** Android Auto: Liked, the playlists made on the phone, Offline. */
+    /** Android Auto: Liked, the playlists made on the phone, Offline. Read from memory (no disk access once the lists are loaded). */
     @JvmStatic fun autoPhoneLists(): List<com.eddyizm.tempus.service.DriftAuto.PhoneList> {
         val ctx = com.eddyizm.tempus.App.getContext()
         return listOf(com.eddyizm.tempus.service.DriftAuto.PhoneList("liked", ctx.getString(R.string.lite_liked), null, R.drawable.ic_aa_star_title)) +
@@ -105,7 +107,7 @@ object FlavorHooks {
             } +
             listOf(com.eddyizm.tempus.service.DriftAuto.PhoneList("offline", ctx.getString(R.string.lite_offline), null, R.drawable.ic_aa_downloaded))
     }
-    /** Songs of a phone list (always current, no cache). */
+    /** Songs of a phone list (always current; liked, saved and playlists come from memory, no file is checked). */
     @JvmStatic fun autoPhoneListTracks(ref: String): List<Child>? {
         val ids = when {
             ref == "liked" -> LiteTracks.liked().map { it.id }

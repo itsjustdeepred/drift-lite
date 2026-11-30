@@ -1,5 +1,6 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.writeTextAtomic
 import com.eddyizm.tempus.helper.TextMatch
 
 import android.content.Context
@@ -63,7 +64,22 @@ object LiteLastFm {
 
     // ------------------------------------------------------------------ sign-in
 
+    private const val KEY_LOGIN_PENDING = "login_pending"
+    private const val LOGIN_WINDOW_MS = 15 * 60_000L
+
+    /**
+     * True only when a sign-in was started from the app in the last 15 minutes; the mark is used up. Any app or web
+     * page can open driftlite://lastfm?token=..., so a link that nobody asked for is ignored.
+     */
+    fun consumeLoginPending(): Boolean {
+        val at = prefs.getLong(KEY_LOGIN_PENDING, 0L)
+        if (at == 0L) return false
+        prefs.edit().remove(KEY_LOGIN_PENDING).apply()
+        return System.currentTimeMillis() - at in 0..LOGIN_WINDOW_MS
+    }
+
     fun startLogin(ctx: Context) {
+        prefs.edit().putLong(KEY_LOGIN_PENDING, System.currentTimeMillis()).apply()
         val url = "https://www.last.fm/api/auth/?api_key=${BuildConfig.LASTFM_KEY}&cb=" + Uri.encode(CALLBACK)
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -116,12 +132,13 @@ object LiteLastFm {
     @Synchronized
     private fun queue(p: Map<String, String>) {
         val list = readQueue().toMutableList().apply { add(p) }.takeLast(500)
-        runCatching { queueFile.writeText(gson.toJson(list)) }
+        queueStore.write(list)
     }
 
-    private fun readQueue(): List<Map<String, String>> = runCatching {
-        gson.fromJson<List<Map<String, String>>>(queueFile.readText(), object : TypeToken<List<Map<String, String>>>() {}.type)
-    }.getOrNull().orEmpty()
+    private val queueStore = com.eddyizm.tempus.helper.JsonFile<List<Map<String, String>>>({ queueFile },
+        object : TypeToken<List<Map<String, String>>>() {}.type, gson)
+
+    private fun readQueue(): List<Map<String, String>> = queueStore.read().orEmpty()
 
     /** Sends scrobbles saved while offline, 50 at a time (the API limit). */
     @Synchronized
@@ -133,7 +150,7 @@ object LiteLastFm {
             batch.forEachIndexed { i, s -> s.forEach { (k, v) -> p["$k[$i]"] = v } }
             if (call("track.scrobble", p + ("sk" to session.orEmpty()), signed = true, post = true) == null) break
             list = list.drop(50)
-            runCatching { if (list.isEmpty()) queueFile.delete() else queueFile.writeText(gson.toJson(list)) }
+            if (list.isEmpty()) queueStore.delete() else queueStore.write(list)
         }
     }
 
@@ -149,7 +166,7 @@ object LiteLastFm {
         val u = user ?: return@withContext null
         if (!connected) return@withContext null
         cached()?.takeIf { !force && System.currentTimeMillis() - it.at < CACHE_MS }?.let { return@withContext it }
-        build(u)?.also { runCatching { cacheFile.writeText(gson.toJson(it)) } } ?: cached()
+        build(u)?.also { runCatching { cacheFile.writeTextAtomic(gson.toJson(it)) } } ?: cached()
     }
 
     private data class Seed(val artist: String, val title: String)

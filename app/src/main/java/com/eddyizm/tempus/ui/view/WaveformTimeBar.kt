@@ -81,7 +81,8 @@ class WaveformTimeBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
         val w = width - paddingLeft - paddingRight
         if (w <= 0) return
         val data = bars
-        val n = data?.size ?: 100
+        if (data == null) { drawPlain(canvas, w); return }
+        val n = data.size
         val slot = w.toFloat() / n
         val barW = (slot * 0.6f).coerceAtLeast(1.5f * density)
         val maxH = height - paddingTop - paddingBottom
@@ -90,12 +91,25 @@ class WaveformTimeBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
         val progressX = if (total > 0) paddingLeft + w * (shown.toFloat() / total).coerceIn(0f, 1f) else paddingLeft.toFloat()
         val r = barW / 2
         for (i in 0 until n) {
-            val v = data?.get(i) ?: 12
+            val v = data[i]
             val bh = (maxH * (v.coerceIn(6, 100) / 100f)).coerceAtLeast(barW)
             val x = paddingLeft + i * slot + (slot - barW) / 2
             rect.set(x, cy - bh / 2, x + barW, cy + bh / 2)
             canvas.drawRoundRect(rect, r, r, if (x + barW / 2 <= progressX) played else unplayed)
         }
+    }
+
+    /** No waveform for this song (Drift Lite, or not loaded yet): a plain thin bar with a thumb. */
+    private fun drawPlain(canvas: Canvas, w: Int) {
+        val cy = paddingTop + (height - paddingTop - paddingBottom) / 2f
+        val half = 2 * density
+        val shown = if (scrubbing) scrubPosition else position
+        val x = paddingLeft + if (total > 0) w * (shown.toFloat() / total).coerceIn(0f, 1f) else 0f
+        rect.set(paddingLeft.toFloat(), cy - half, (paddingLeft + w).toFloat(), cy + half)
+        canvas.drawRoundRect(rect, half, half, unplayed)
+        rect.set(paddingLeft.toFloat(), cy - half, x, cy + half)
+        canvas.drawRoundRect(rect, half, half, played)
+        canvas.drawCircle(x.coerceIn(paddingLeft + 7 * density, paddingLeft + w - 7 * density), cy, (if (scrubbing) 9 else 7) * density, played)
     }
 
     @SuppressLint("ClickableViewAccessibility")

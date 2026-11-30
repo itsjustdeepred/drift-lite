@@ -40,19 +40,19 @@ fun SearchSuggestionRow(s: SearchSuggest.S, onPick: (SearchSuggest.S) -> Unit, o
         SearchSuggest.What.ALBUM -> listOfNotNull(stringResource(R.string.lite_album), s.artist).joinToString(" · ")
         SearchSuggest.What.QUERY -> null
     }
-    val hi = if (s.kind == SearchSuggest.Kind.LOCAL) com.eddyizm.tempus.helper.DriftAccent.composeText else DriftColors.textLo
+    val hi = if (s.kind == SearchSuggest.Kind.LOCAL) com.eddyizm.tempus.helper.DriftAccent.composeText else DriftPalette.textLo
     Row(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(icon), null, colorFilter = ColorFilter.tint(hi), modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(s.label, color = DriftColors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, color = DriftColors.textLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.label, color = DriftPalette.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, color = DriftPalette.textLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (s.kind == SearchSuggest.Kind.RECENT)
-            Image(painterResource(R.drawable.ic_close), stringResource(R.string.drift_suggest_forget), colorFilter = ColorFilter.tint(DriftColors.textLo),
+            Image(painterResource(R.drawable.ic_close), stringResource(R.string.drift_suggest_forget), colorFilter = ColorFilter.tint(DriftPalette.textLo),
                 modifier = Modifier.clip(CircleShape).clickable { onForget(s) }.padding(12.dp).size(16.dp))
         else
-            Text("↖", color = DriftColors.textLo, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { onFill(s) }
+            Text("↖", color = DriftPalette.textLo, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { onFill(s) }
                 .padding(horizontal = 14.dp, vertical = 6.dp))
     }
 }

@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.fragment
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -115,10 +116,10 @@ private val liteGroups = listOf(
 
 private const val LITE_ETH = "0x601987B3ACfe5F48a8a8e4958d4949a43d007464"
 
-private val SBgS get() = DriftColors.bg
-private val SCardS get() = DriftColors.surface
-private val SHiS get() = DriftColors.text
-private val SLoS get() = DriftColors.textLo
+private val SBgS get() = DriftPalette.bg
+private val SCardS get() = DriftPalette.surface
+private val SHiS get() = DriftPalette.text
+private val SLoS get() = DriftPalette.textLo
 private val SAccS get() = com.eddyizm.tempus.helper.DriftAccent.compose
 
 @Composable
@@ -138,7 +139,7 @@ private fun SettingsHome(open: (Int) -> Unit) {
         com.eddyizm.tempus.flavor.FlavorHooks.profileName = draft; liteName = draft.trim(); editName = false
     }
 
-    LazyColumn(Modifier.fillMaxSize().background(SBgS).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 180.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(SBgS).navigationBarsPadding(), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
         item {
             Text(stringResource(R.string.ds_settings), color = SHiS, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(start = 16.dp, top = 4.dp))
@@ -182,7 +183,7 @@ private fun SettingsHome(open: (Int) -> Unit) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SCardS)) {
                     g.cats.forEachIndexed { i, c ->
-                        if (i > 0) Box(Modifier.padding(start = 58.dp).fillMaxWidth().height(1.dp).background(DriftColors.divider))
+                        if (i > 0) Box(Modifier.padding(start = 58.dp).fillMaxWidth().height(1.dp).background(DriftPalette.divider))
                         Row(
                             Modifier.fillMaxWidth().clickable { open(c.titleRes) }.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +219,8 @@ private fun SettingsHome(open: (Int) -> Unit) {
                 val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.lite_update_check), color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { act?.let { com.eddyizm.tempus.helper.AppUpdater.check(it, manual = true) } }
+                    modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { act?.let { com.eddyizm.tempus.helper.AppUpdater.check(it, manual = true) } }
                         .padding(vertical = 6.dp))
             }
         }
@@ -243,7 +245,8 @@ private fun SettingsHome(open: (Int) -> Unit) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Drift " + BuildConfig.VERSION_NAME, color = SLoS, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text(stringResource(R.string.lite_update_check), color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { act?.let { com.eddyizm.tempus.helper.AppUpdater.check(it, manual = true) } }
+                    modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { act?.let { com.eddyizm.tempus.helper.AppUpdater.check(it, manual = true) } }
                         .padding(horizontal = 8.dp, vertical = 6.dp))
             }
         }
@@ -253,8 +256,8 @@ private fun SettingsHome(open: (Int) -> Unit) {
 @Composable
 private fun QuickTile(title: String, state: String, on: Boolean, icon: Int, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(86.dp).clip(RoundedCornerShape(8.dp)).background(DriftColors.card)
-            .border(1.dp, if (on) SAccS else DriftColors.border, RoundedCornerShape(8.dp))
+        modifier.height(86.dp).clip(RoundedCornerShape(8.dp)).background(DriftPalette.card)
+            .border(1.dp, if (on) SAccS else DriftPalette.border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {

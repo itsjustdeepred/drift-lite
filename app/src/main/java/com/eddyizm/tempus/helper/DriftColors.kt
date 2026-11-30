@@ -62,19 +62,36 @@ object DriftColors {
                 override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                     if (coverArtId != lastId) return  // arrived after a track change: stale color
                     current = fromBitmap(resource)
+                    backdrop = soften(resource)
                     listeners.toList().forEach { it(current) }
                 }
                 override fun onLoadCleared(placeholder: Drawable?) {}
             })
     }
 
-    /** Rounded card of the mini player. */
+    /** Mini player: glass tinted with the cover color (opaque cover color where blur is not available). */
     @JvmStatic
     fun paintCard(v: View, color: Int) {
-        v.background = GradientDrawable().apply {
-            cornerRadius = v.resources.displayMetrics.density * 8
-            setColor(color)
-        }
+        val glass = com.eddyizm.tempus.ui.glass.GlassDrawable.attach(v, 20f)
+        glass.glassTint = (color and 0x00FFFFFF) or (0xF5 shl 24)
+        glass.solid = color or (0xFF shl 24)
+        glass.stroke = 0x29FFFFFF
+    }
+
+    /** The cover reduced to a few pixels: stretched over the player it reads as a heavy blur, on every Android version. */
+    private var backdrop: Bitmap? = null
+
+    private fun soften(cover: Bitmap): Bitmap {
+        var b = cover
+        for (size in intArrayOf(32, 16, 8)) b = Bitmap.createScaledBitmap(b, size, size, true)
+        return b
+    }
+
+    /** Player backdrop: the blurred cover (under the scrim of player_body_bottom_sheet). */
+    @JvmStatic
+    fun paintBackdrop(image: android.widget.ImageView) {
+        val b = backdrop ?: return
+        image.setImageBitmap(b)
     }
 
     /** Full-screen player background: color at the top fading into black. */

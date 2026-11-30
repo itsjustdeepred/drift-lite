@@ -22,6 +22,7 @@ public class BottomSheetHelper {
     private boolean isTargetExpanded = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable pendingStateRunnable;
+    private android.graphics.drawable.ColorDrawable sheetBackground;
 
     public void setState(int state) {
         if (state == BottomSheetBehavior.STATE_EXPANDED) {
@@ -56,6 +57,8 @@ public class BottomSheetHelper {
         this.bottomSheetView = bottomSheetView;
         this.fragmentManager = fragmentManager;
         this.playerBottomSheetFragment = new PlayerBottomSheetFragment();
+        // a sheet restored already open gets no slide callback
+        bottomSheetView.post(() -> animate(bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_EXPANDED ? 1.0f : 0.0f));
         this.bottomSheetBehavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
             @Override
             public void onStateChanged(@NonNull View bottomSheet, int newState) {
@@ -138,7 +141,23 @@ public class BottomSheetHelper {
                 playerHeader.setAlpha(1 - condensedSlideOffset);
                 playerHeader.setVisibility(condensedSlideOffset > 0.99 ? View.GONE : View.VISIBLE);
             }
+            // Drift: collapsed, only the glass mini player shows and the screen stays visible around it;
+            // the full player fades in over the first part of the drag
+            View playerBody = playerBottomSheetFragment.getPlayerBody();
+            if (playerBody != null) {
+                float bodyAlpha = Math.max(0.0f, Math.min(1.0f, slideOffset / 0.2f));
+                playerBody.setAlpha(bodyAlpha);
+                playerBody.setVisibility(bodyAlpha <= 0.001f ? View.INVISIBLE : View.VISIBLE);
+            }
+            playerBottomSheetFragment.invalidateMiniPlayer();
         }
+        // The sheet is padded by the system bar inset: its own background covers that strip under the open player
+        if (sheetBackground == null) {
+            // same color the player gradient ends in (DriftColors.paintPlayer): the player is dark in every theme
+            sheetBackground = new android.graphics.drawable.ColorDrawable(0xFF0B0B0F);
+            bottomSheetView.setBackground(sheetBackground);
+        }
+        sheetBackground.setAlpha(Math.round(255 * Math.max(0.0f, Math.min(1.0f, slideOffset / 0.2f))));
     }
 
     public void setPeekHeight(int peekHeight, float displayDensity) {

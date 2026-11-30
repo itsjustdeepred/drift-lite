@@ -11,19 +11,43 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <androidx.fragment.app.FragmentContainerView
-            android:id="@+id/nav_host_fragment"
-            android:name="androidx.navigation.fragment.NavHostFragment"
+        <!-- Drift: the screens are recorded here so the floating bar and the mini player can blur what is behind them -->
+        <com.eddyizm.tempus.ui.glass.GlassTarget
+            android:id="@+id/glass_target"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            app:defaultNavHost="true"
-            app:navGraph="@navigation/nav_graph" />
+            android:layout_height="match_parent">
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/nav_host_fragment"
+                android:name="androidx.navigation.fragment.NavHostFragment"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                app:defaultNavHost="true"
+                app:navGraph="@navigation/nav_graph" />
+
+            <!-- inside the glass target, so the bar blurs the faded content and stays calm -->
+            <View
+                android:id="@+id/bottom_fade"
+                android:layout_width="match_parent"
+                android:layout_height="236dp"
+                android:layout_gravity="bottom"
+                android:background="@drawable/drift_bottom_fade"
+                android:importantForAccessibility="no" />
+        </com.eddyizm.tempus.ui.glass.GlassTarget>
+
+        <!-- Drift: solid strip behind the system navigation buttons, so no text shows through them (height = inset) -->
+        <View
+            android:id="@+id/system_nav_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_gravity="bottom"
+            android:background="@color/drift_bg"
+            android:importantForAccessibility="no" />
 
         <FrameLayout
             android:id="@+id/player_bottom_sheet"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="?attr/colorSurface"
             app:enableEdgeToEdge="true"
             app:paddingBottomSystemWindowInsets="true"
             app:behavior_hideable="true"
@@ -33,19 +57,25 @@
         <com.google.android.material.bottomnavigation.BottomNavigationView
             android:id="@+id/bottom_navigation"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/drift_nav_height"
+            android:minHeight="0dp"
             android:layout_gravity="bottom"
-            android:paddingStart="24dp"
-            android:paddingEnd="24dp"
+            android:layout_marginStart="@dimen/drift_bar_margin"
+            android:layout_marginEnd="@dimen/drift_bar_margin"
+            android:layout_marginBottom="@dimen/drift_bar_margin"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:elevation="0dp"
-            android:background="@drawable/drift_nav_bg"
-            app:itemActiveIndicatorStyle="@null"
+            android:background="@android:color/transparent"
+            app:itemActiveIndicatorStyle="@style/DriftNavIndicator"
             app:backgroundTint="@null"
             app:itemBackground="@null"
             app:itemIconTint="@color/drift_nav_item"
             app:itemTextColor="@color/drift_nav_item"
             app:itemRippleColor="@android:color/transparent"
             app:labelVisibilityMode="labeled"
+            app:itemPaddingTop="8dp"
+            app:itemPaddingBottom="8dp"
             app:menu="@menu/bottom_nav_menu" />
 
         <TextView

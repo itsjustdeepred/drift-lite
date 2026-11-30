@@ -1,5 +1,6 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.writeTextAtomic
 import com.eddyizm.tempus.helper.TextMatch
 
 import android.content.Context
@@ -88,7 +89,7 @@ object LiteCatalog {
             RawTrack(str(it, "title").orEmpty(), str(it, "subtitle").orEmpty().replace(' ', ' ').split(",").joinToString(", ") { a -> a.trim() },
                 ((it["duration"]?.asLong ?: 0L) / 1000).toInt(), null)
         }.orEmpty()
-        return Raw(str(e, "name") ?: str(e, "title") ?: "Playlist", cover, tracks.filter { it.title.isNotBlank() }.take(MAX_TRACKS))
+        return Raw(str(e, "name") ?: str(e, "title") ?: ctx.getString(R.string.fixl_playlist), cover, tracks.filter { it.title.isNotBlank() }.take(MAX_TRACKS))
     }
 
     private fun deezer(pid: String): Raw? {
@@ -107,7 +108,7 @@ object LiteCatalog {
             if (data.size() == 0 || !page.has("next")) break
             index += data.size()
         }
-        return Raw(str(d, "title") ?: "Playlist", str(d, "picture_xl") ?: str(d, "picture_big"), tracks.take(MAX_TRACKS))
+        return Raw(str(d, "title") ?: ctx.getString(R.string.fixl_playlist), str(d, "picture_xl") ?: str(d, "picture_big"), tracks.take(MAX_TRACKS))
     }
 
     private fun deezerAlbum(pid: String): Raw? {
@@ -118,7 +119,7 @@ object LiteCatalog {
         val tracks = d.getAsJsonObject("tracks")?.getAsJsonArray("data")?.map { it.asJsonObject }?.mapNotNull { t ->
             RawTrack(str(t, "title") ?: return@mapNotNull null, str(t.getAsJsonObject("artist"), "name") ?: artist, t["duration"]?.asInt ?: 0, cover)
         }.orEmpty()
-        return Raw(str(d, "title") ?: "Album", cover, tracks)
+        return Raw(str(d, "title") ?: ctx.getString(R.string.lite_album), cover, tracks)
     }
 
     /** Artist: most played songs (Deezer), as a playlist. */
@@ -130,11 +131,28 @@ object LiteCatalog {
             RawTrack(str(t, "title") ?: return@mapNotNull null, str(t.getAsJsonObject("artist"), "name").orEmpty(), t["duration"]?.asInt ?: 0,
                 t.getAsJsonObject("album")?.let { str(it, "cover_xl") ?: str(it, "cover_big") })
         }.orEmpty()
-        return Raw(str(d, "name") ?: "Artist", str(d, "picture_xl") ?: str(d, "picture_big"), tracks)
+        return Raw(str(d, "name") ?: ctx.getString(R.string.lite_artist), str(d, "picture_xl") ?: str(d, "picture_big"), tracks)
     }
 
-    private val memo = ConcurrentHashMap<String, Raw>()
+    // pages opened in this run, least recently used dropped first (the copy on disk stays)
+    private const val MEMO_MAX = 60
+    private val memo: MutableMap<String, Raw> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Raw>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Raw>?): Boolean = size > MEMO_MAX
+        })
     private fun diskFile(ref: String) = File(dir, "pl_" + ref.replace(Regex("[^A-Za-z0-9]"), "_") + ".json")
+
+    private const val DISK_MAX_AGE_MS = 30L * 24 * 3600_000L
+
+    /** Deletes saved pages not opened or refreshed for 30 days; followed and added playlists are kept (offline). */
+    private fun pruneDisk() {
+        runCatching {
+            val keep = (loadFollows().keys + added()).map { diskFile(it).name }.toSet()
+            val limit = System.currentTimeMillis() - DISK_MAX_AGE_MS
+            dir.listFiles { f -> f.isFile && f.name.startsWith("pl_") && f.name.endsWith(".json") }
+                ?.filter { it.name !in keep && it.lastModified() < limit }?.forEach { it.delete() }
+        }.onFailure { Log.w(TAG, "prune", it) }
+    }
 
     /** Saved copy of a playlist, or null if missing or unreadable (bad entries are dropped). */
     @Suppress("SENSELESS_COMPARISON")
@@ -157,7 +175,7 @@ object LiteCatalog {
         } catch (e: Exception) { Log.w(TAG, "fetch $ref", e); null }
         if (r != null && r.tracks.isNotEmpty()) {
             memo[ref] = r
-            runCatching { diskFile(ref).writeText(gson.toJson(r)) }
+            runCatching { diskFile(ref).writeTextAtomic(gson.toJson(r)) }
             return r
         }
         return memo[ref] ?: readRaw(ref)?.also { memo[ref] = it }
@@ -401,9 +419,7 @@ object LiteCatalog {
 
     /** Follows an artist without opening its page (first launch, search). */
     fun followArtist(a: ArtistHit): Boolean {
-        val m = loadFollows()
-        m["dzartist:${a.id}"] = Follow(a.name, a.picture, 0, false, System.currentTimeMillis() / 1000)
-        saveFollows(m)
+        updateFollows { m -> m["dzartist:${a.id}"] = Follow(a.name, a.picture, 0, false, System.currentTimeMillis() / 1000) }
         prefs.edit().putLong(KEY_RELEASES_AT, 0).remove("lite_discover").apply()
         return true
     }
@@ -437,7 +453,7 @@ object LiteCatalog {
         }
     }
 
-    @Synchronized private fun saveMatches() { runCatching { matchFile.writeText(gson.toJson(matches)) } }
+    @Synchronized private fun saveMatches() { runCatching { matchFile.writeTextAtomic(gson.toJson(matches)) } }
 
     // ------------------------------------------------------------------ backup
 
@@ -464,7 +480,7 @@ object LiteCatalog {
         o.getAsJsonObject("playlists")?.entrySet()?.forEach { (ref, v) ->
             val r = gson.fromJson(v.asString, Raw::class.java)
             memo[ref] = r
-            diskFile(ref).writeText(v.asString)
+            diskFile(ref).writeTextAtomic(v.asString)
         }
         true
     }.getOrElse { Log.w(TAG, "restore", it); false }
@@ -520,17 +536,27 @@ object LiteCatalog {
     @Synchronized
     private fun saveFollows(m: Map<String, Follow>) = prefs.edit().putString(KEY_FOLLOWS, gson.toJson(m)).apply()
 
+    /**
+     * The only way the saved follows change: read, change and write under one lock, so two changes made at the
+     * same time (a follow during the daily refresh, two quick taps) never overwrite each other.
+     */
+    @Synchronized
+    private fun <R> updateFollows(change: (MutableMap<String, Follow>) -> R): R {
+        val m = loadFollows()
+        val r = change(m)
+        saveFollows(m)
+        return r
+    }
+
     fun follow(ref: String, autoDownload: Boolean): Boolean {
         val r = raw(ref) ?: return false
-        val m = loadFollows()
-        m[ref] = Follow(r.name, r.cover, r.tracks.size, autoDownload, System.currentTimeMillis() / 1000, 0,
-            r.tracks.map { LiteTracks.idOf(it.title, it.artist) })
-        saveFollows(m)
+        val keys = r.tracks.map { LiteTracks.idOf(it.title, it.artist) }
+        updateFollows { m -> m[ref] = Follow(r.name, r.cover, r.tracks.size, autoDownload, System.currentTimeMillis() / 1000, 0, keys) }
         if (ref.startsWith("dzartist:")) prefs.edit().putLong(KEY_RELEASES_AT, 0).apply()
         return true
     }
 
-    fun unfollow(ref: String): Boolean { val m = loadFollows(); m.remove(ref); saveFollows(m); return true }
+    fun unfollow(ref: String): Boolean { updateFollows { m -> m.remove(ref) }; return true }
 
     fun follows(): List<String> = loadFollows().keys.toList()
 
@@ -542,17 +568,23 @@ object LiteCatalog {
     /** Refreshes followed playlists (at most once every 12 h, from MainActivity) and counts new songs. */
     fun refreshFollows(): Int {
         runCatching { loadReleases(fresh = true) }
-        val m = loadFollows()
-        var changed = 0
-        for ((ref, f) in m.toMap()) {
-            val r = raw(ref, fresh = true) ?: continue
-            val keys = r.tracks.map { LiteTracks.idOf(it.title, it.artist) }
-            val new = keys.count { it !in f.keys }
-            m[ref] = f.copy(name = r.name, cover = r.cover, count = r.tracks.size, keys = keys,
-                lastSync = if (new > 0) System.currentTimeMillis() / 1000 else f.lastSync, lastNew = if (new > 0) new else f.lastNew)
-            if (new > 0) changed++
+        // network first, without the lock (it can take minutes)...
+        val fetched = loadFollows().keys.mapNotNull { ref ->
+            raw(ref, fresh = true)?.let { r -> Triple(ref, r, r.tracks.map { LiteTracks.idOf(it.title, it.artist) }) }
         }
-        saveFollows(m)
+        // ...then the results are merged into the follows as they are now: what was followed or unfollowed meanwhile stays
+        val changed = updateFollows { m ->
+            var n = 0
+            for ((ref, r, keys) in fetched) {
+                val f = m[ref] ?: continue
+                val new = keys.count { it !in f.keys }
+                m[ref] = f.copy(name = r.name, cover = r.cover, count = r.tracks.size, keys = keys,
+                    lastSync = if (new > 0) System.currentTimeMillis() / 1000 else f.lastSync, lastNew = if (new > 0) new else f.lastNew)
+                if (new > 0) n++
+            }
+            n
+        }
+        pruneDisk()
         return changed
     }
 
@@ -573,19 +605,28 @@ object LiteCatalog {
         return state(ref)
     }
 
+    private fun itemState(id: String): DriftSpotify.ItemState {
+        val it = LiteDownloads.state(id)
+        return when (it?.state) {
+            LiteDownloads.S.QUEUED -> DriftSpotify.ItemState("queued", 0f)
+            LiteDownloads.S.SEARCHING -> DriftSpotify.ItemState("searching", 0f)
+            LiteDownloads.S.DOWNLOADING -> DriftSpotify.ItemState("downloading", it.progress)
+            LiteDownloads.S.NOT_FOUND -> DriftSpotify.ItemState("not_found", 0f)
+            LiteDownloads.S.FAILED, LiteDownloads.S.CANCELLED -> DriftSpotify.ItemState("failed", 0f)
+            else -> DriftSpotify.ItemState("done", 100f)
+        }
+    }
+
+    /**
+     * State of the last "Save offline" of a playlist, by song id. Rows use this instead of the positions in
+     * [DriftSpotify.Bulk.items]: positions go stale as soon as the playlist changes order.
+     */
+    fun itemStates(ref: String): Map<String, DriftSpotify.ItemState> =
+        bulks[ref]?.associate { (_, id) -> id to itemState(id) }.orEmpty()
+
     fun state(ref: String): DriftSpotify.Bulk? {
         val todo = bulks[ref] ?: return null
-        val items = todo.associate { (i, id) ->
-            val it = LiteDownloads.state(id)
-            i to when (it?.state) {
-                LiteDownloads.S.QUEUED -> DriftSpotify.ItemState("queued", 0f)
-                LiteDownloads.S.SEARCHING -> DriftSpotify.ItemState("searching", 0f)
-                LiteDownloads.S.DOWNLOADING -> DriftSpotify.ItemState("downloading", it.progress)
-                LiteDownloads.S.NOT_FOUND -> DriftSpotify.ItemState("not_found", 0f)
-                LiteDownloads.S.FAILED, LiteDownloads.S.CANCELLED -> DriftSpotify.ItemState("failed", 0f)
-                else -> DriftSpotify.ItemState("done", 100f)
-            }
-        }
+        val items = todo.associate { (i, id) -> i to itemState(id) }
         val total = items.size
         val done = items.values.count { it.state == "done" }
         val failed = items.values.count { it.state == "failed" || it.state == "not_found" }

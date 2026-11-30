@@ -57,6 +57,19 @@ object LiteYouTube {
 
     private val VIDEO_ID = Regex("""[?&]v=([A-Za-z0-9_-]{11})""")
     private val audioCache = ConcurrentHashMap<String, Pair<Audio, Long>>()
+    private const val AUDIO_TTL_MS = 3 * 3600_000L
+    private const val AUDIO_CACHE_MAX = 200
+
+    /** Stores a stream address; expired ones are dropped and the cache never grows past [AUDIO_CACHE_MAX]. */
+    private fun cacheAudio(key: String, a: Audio) {
+        val now = System.currentTimeMillis()
+        val entries = audioCache.entries.iterator()
+        while (entries.hasNext()) if (now - entries.next().value.second >= AUDIO_TTL_MS) entries.remove()
+        if (audioCache.size >= AUDIO_CACHE_MAX) {
+            audioCache.entries.sortedBy { e -> e.value.second }.take(audioCache.size - AUDIO_CACHE_MAX + 1).forEach { e -> audioCache.remove(e.key) }
+        }
+        audioCache[key] = a to now
+    }
 
     /** Matching rule version: videos found with an older rule are searched again. */
     const val FIND_VERSION = 2
@@ -112,7 +125,7 @@ object LiteYouTube {
      */
     fun audio(videoId: String, fresh: Boolean = false, preferAac: Boolean = false): Audio? {
         val key = if (preferAac) "$videoId:aac" else videoId
-        audioCache[key]?.let { (a, t) -> if (!fresh && System.currentTimeMillis() - t < 3 * 3600_000L) return a }
+        audioCache[key]?.let { (a, t) -> if (!fresh && System.currentTimeMillis() - t < AUDIO_TTL_MS) return a }
         return try {
             init()
             val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
@@ -120,9 +133,7 @@ object LiteYouTube {
             val pool = if (preferAac) all.filter { it.format?.suffix == "m4a" }.ifEmpty { all } else all
             val best = pool.maxByOrNull { it.averageBitrate } ?: return null
             val f = best.format
-            Audio(best.content, f?.suffix ?: "webm", f?.mimeType ?: "audio/webm", best.averageBitrate).also {
-                audioCache[key] = it to System.currentTimeMillis()
-            }
+            Audio(best.content, f?.suffix ?: "webm", f?.mimeType ?: "audio/webm", best.averageBitrate).also { cacheAudio(key, it) }
         } catch (e: Exception) { Log.w(TAG, "audio $videoId", e); null }
     }
 }

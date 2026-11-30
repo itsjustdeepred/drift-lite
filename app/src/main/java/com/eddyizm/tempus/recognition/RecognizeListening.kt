@@ -87,14 +87,14 @@ import com.eddyizm.tempus.R
 import com.eddyizm.tempus.service.MediaManager
 import com.eddyizm.tempus.service.MediaService
 import com.eddyizm.tempus.ui.activity.MainActivity
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val LAcc get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val LHi get() = DriftColors.text
-private val LLo get() = DriftColors.textLo
+private val LHi get() = DriftPalette.text
+private val LLo get() = DriftPalette.textLo
 
 /** The listening screen, shared with the full app. */
 @Composable

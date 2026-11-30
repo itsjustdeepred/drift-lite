@@ -1,5 +1,6 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.writeTextAtomic
 import com.eddyizm.tempus.App
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -18,16 +19,16 @@ object LitePlaylists {
     private var cache: MutableList<P>? = null
 
     @Synchronized
-    private fun list(): MutableList<P> = cache ?: (runCatching {
-        gson.fromJson<MutableList<P?>>(file.readText(), object : TypeToken<MutableList<P?>>() {}.type)
-            ?.filter { valid(it) }?.map { it!! }?.toMutableList()
-    }.getOrNull() ?: mutableListOf()).also { cache = it }
+    private fun list(): MutableList<P> = cache ?: (store.read()
+        ?.filter { valid(it) }?.map { it!! }?.toMutableList() ?: mutableListOf()).also { cache = it }
+
+    private val store = com.eddyizm.tempus.helper.JsonFile<List<P?>>({ file }, object : TypeToken<MutableList<P?>>() {}.type, gson)
 
     @Suppress("SENSELESS_COMPARISON")
     private fun valid(p: P?) = p != null && p.id != null && p.name != null && p.tracks != null && p.tracks.all { it != null }
 
     @Synchronized
-    private fun save() { runCatching { file.writeText(gson.toJson(list())) } }
+    private fun save() { store.write(list()) }
 
     @Synchronized fun all(): List<P> = list().toList()
     @Synchronized fun get(id: String): P? = list().firstOrNull { it.id == id }
@@ -54,11 +55,15 @@ object LitePlaylists {
     }
 
     @Synchronized
-    private fun update(id: String, f: (P) -> P) {
+    private fun update(id: String, persist: Boolean = true, f: (P) -> P) {
         val l = list(); val i = l.indexOfFirst { it.id == id }
         if (i < 0) return
-        l[i] = f(l[i]).copy(updated = System.currentTimeMillis()); save()
+        l[i] = f(l[i]).copy(updated = System.currentTimeMillis())
+        if (persist) save()
     }
+
+    /** Writes the playlists in the background: after moves made with persist = false (a drag saves once, at the end). */
+    fun commitAsync() { com.eddyizm.tempus.helper.DriftIo.run { save() } }
 
     fun rename(id: String, name: String) = update(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
 
@@ -75,16 +80,18 @@ object LitePlaylists {
 
     fun removeAt(id: String, index: Int) = update(id) { p -> p.copy(tracks = p.tracks.filterIndexed { i, _ -> i != index }) }
 
-    fun moveTrack(id: String, from: Int, to: Int) = update(id) { p ->
+    /** [persist] = false while dragging: the caller ends with [commitAsync]. */
+    fun moveTrack(id: String, from: Int, to: Int, persist: Boolean = true) = update(id, persist) { p ->
         if (from !in p.tracks.indices || to !in p.tracks.indices) p
         else p.copy(tracks = p.tracks.toMutableList().apply { add(to, removeAt(from)) })
     }
 
     @Synchronized
-    fun movePlaylist(from: Int, to: Int) {
+    fun movePlaylist(from: Int, to: Int, persist: Boolean = true) {
         val l = list()
         if (from !in l.indices || to !in l.indices) return
-        l.add(to, l.removeAt(from)); save()
+        l.add(to, l.removeAt(from))
+        if (persist) save()
     }
 
     // backup

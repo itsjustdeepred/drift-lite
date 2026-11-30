@@ -3,4 +3,11 @@
 <resources>
     <color name="drift_bg">#FFF7F7F9</color>
     <color name="drift_text_lo">#FF5C5C66</color>
+    <!-- Floating glass bar and mini player (ui/glass) -->
+    <color name="drift_bg_fade_mid">#EBF7F7F9</color>
+    <color name="drift_bg_fade_end">#00F7F7F9</color>
+    <color name="drift_glass_tint">#F7FFFFFF</color>
+    <color name="drift_glass_solid">#F5FFFFFF</color>
+    <color name="drift_glass_edge">#1F000000</color>
+    <color name="drift_nav_indicator">#14000000</color>
 </resources>

@@ -21,16 +21,18 @@ object LiteDownloads {
     private val _items = MutableStateFlow<List<Item>>(emptyList())
     val items: StateFlow<List<Item>> = _items
 
-    private fun set(id: String, s: S, p: Float = 0f) {
-        val old = map[id]
-        map[id] = Item(id, s, p, old?.order ?: System.nanoTime())
-        publish()
+    // one lock for "change an item + post the list": two pool threads can no longer post their snapshots out of order
+    private val publishLock = Any()
+
+    private fun set(id: String, s: S, p: Float = 0f, force: Boolean = true) = synchronized(publishLock) {
+        map[id] = Item(id, s, p, map[id]?.order ?: System.nanoTime())
+        publish(force)
     }
 
     private var lastPublish = 0L
-    private fun publish(force: Boolean = true) {
+    private fun publish(force: Boolean = true) = synchronized(publishLock) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastPublish < 250) return
+        if (!force && now - lastPublish < 250) return@synchronized
         lastPublish = now
         _items.value = map.values.sortedBy { it.order }
     }
@@ -48,17 +50,20 @@ object LiteDownloads {
             n++
             pool.execute { run(id) }
         }
+        // keeps the app alive until the queue is empty, also with the screen off
+        if (n > 0) LiteDownloadService.start(com.eddyizm.tempus.App.getContext())
         return n
     }
 
     private fun run(id: String) {
+        LiteTracks.sweepPartFiles()
         if (id in cancelled) return
         set(id, S.SEARCHING)
         if (!LiteTracks.findVideo(id)) { set(id, if (id in cancelled) S.CANCELLED else S.NOT_FOUND); return }
         if (id in cancelled) { set(id, S.CANCELLED); return }
         set(id, S.DOWNLOADING)
         val ok = LiteTracks.download(id, cancelled = { id in cancelled }) { p ->
-            map[id] = Item(id, S.DOWNLOADING, p, map[id]?.order ?: System.nanoTime()); publish(force = false)
+            set(id, S.DOWNLOADING, p, force = false)
         }
         set(id, when { ok -> S.DONE; id in cancelled -> S.CANCELLED; else -> S.FAILED }, if (ok) 100f else 0f)
     }
@@ -73,5 +78,5 @@ object LiteDownloads {
     fun retryFailed() = enqueue(map.values.filter { it.state == S.FAILED || it.state == S.NOT_FOUND || it.state == S.CANCELLED }.map { it.id })
 
     /** Removes finished items from the list (done, failed, cancelled). */
-    fun clearFinished() { map.values.filter { !it.pending }.forEach { map.remove(it.id) }; publish() }
+    fun clearFinished() = synchronized(publishLock) { map.values.filter { !it.pending }.forEach { map.remove(it.id) }; publish() }
 }

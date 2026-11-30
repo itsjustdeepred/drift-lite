@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.fragment
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -69,11 +69,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val SBg get() = DriftColors.bg
+private val SBg get() = DriftPalette.bg
 private val SAcc get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val SHi get() = DriftColors.text
-private val SLo get() = DriftColors.textLo
-private val SCard get() = DriftColors.card
+private val SHi get() = DriftPalette.text
+private val SLo get() = DriftPalette.textLo
+private val SCard get() = DriftPalette.card
 
 /** Drift: catalog of Spotify playlists, by group, with a field to add one from a link. */
 class DriftSpotifyFragment : Fragment() {
@@ -141,8 +141,9 @@ private fun SpotifyCatalogScreen(openGroup: String?, setGroup: (String?) -> Unit
     LaunchedEffect(reload) {
         // Drift: the last saved version shows up right away, the new one arrives in background
         if (list == null) withContext(Dispatchers.IO) { DriftSpotify.cachedCatalog() }?.let { list = it }
-        list = withContext(Dispatchers.IO) { DriftSpotify.catalog() } ?: list.orEmpty()
-        if (list.isNullOrEmpty()) why = withContext(Dispatchers.IO) { liteDiagnose(com.eddyizm.tempus.R.string.drift_what_playlists) }
+        val fresh = withContext(Dispatchers.IO) { DriftSpotify.catalog() }
+        list = fresh ?: list.orEmpty()
+        if (list.isNullOrEmpty()) { val w = withContext(Dispatchers.IO) { liteDiagnose(com.eddyizm.tempus.R.string.drift_what_playlists) }; why = w }
     }
 
     // An open subcategory: all its playlists in a grid
@@ -151,12 +152,12 @@ private fun SpotifyCatalogScreen(openGroup: String?, setGroup: (String?) -> Unit
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(150.dp),
             modifier = Modifier.fillMaxSize().background(SBg),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 180.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.statusBarsPadding().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("←", color = SHi, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { setGroup(null) }.padding(8.dp))
+                    com.eddyizm.tempus.lite.GlyphButton("←", stringResource(R.string.lite_back), { setGroup(null) }, color = SHi, fontSize = 26.sp)
                     Text(entries.firstOrNull()?.let { DriftSpotify.groupLabel(ctx, it) } ?: DriftSpotify.groupLabel(ctx, g), color = SHi, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp))
                 }
             }
@@ -165,12 +166,12 @@ private fun SpotifyCatalogScreen(openGroup: String?, setGroup: (String?) -> Unit
         return
     }
 
-    LazyColumn(Modifier.fillMaxSize().background(SBg), contentPadding = PaddingValues(bottom = 180.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(SBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
         item {
             // Drift Lite: greeting with the name picked at first launch
             val n = com.eddyizm.tempus.lite.LiteApp.name
             Row(Modifier.statusBarsPadding().padding(start = 16.dp, top = 12.dp, end = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (n.isEmpty()) stringResource(R.string.lite_hello) else stringResource(R.string.lite_hello_name, n), color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(if (n.isEmpty()) stringResource(R.string.lite_hello) else stringResource(R.string.lite_hello_name, n), color = SHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 com.eddyizm.tempus.lite.RecognizeButton()
                 com.eddyizm.tempus.lite.SettingsButton()
             }
@@ -183,13 +184,17 @@ private fun SpotifyCatalogScreen(openGroup: String?, setGroup: (String?) -> Unit
         }
         val l = list
         if (l == null || (l.isEmpty() && why.isEmpty())) item { com.eddyizm.tempus.ui.components.DriftLoader(Modifier.fillMaxWidth().height(520.dp)) }
-        else if (l.isEmpty()) item { Text(why, color = SLo, modifier = Modifier.padding(16.dp)) }
+        else if (l.isEmpty()) item {
+            Text(why, color = SLo, modifier = Modifier.padding(16.dp))
+            // failed load: try again (back to the loader, then the catalog or the reason once more)
+            Box(Modifier.padding(start = 16.dp)) { Pill(stringResource(R.string.lite_retry), filled = false, enabled = true) { why = ""; list = null; reload++ } }
+        }
         // Drift Lite: sections can be hidden from Settings
         l.orEmpty().filter { com.eddyizm.tempus.lite.LiteHome.shown(it.group) }.groupBy { it.group }.forEach { (group, entries) ->
             item {
                 Row(Modifier.fillMaxWidth().clickable { setGroup(group) }.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(DriftSpotify.groupLabel(ctx, entries.first()), color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(DriftSpotify.groupLabel(ctx, entries.first()), color = SHi, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(stringResource(R.string.lite_see_all, entries.size), color = SLo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -239,11 +244,15 @@ class DriftSpotifyPlaylistFragment : Fragment() {
                         .navigate(R.id.driftSpotifyPlaylistFragment, args(ref, n, c)) },
                     liteActions = com.eddyizm.tempus.lite.TrackActions(
                         playNext = { id -> enqueue(id, true) }, addToQueue = { id -> enqueue(id, false) },
-                        openArtist = { name -> Thread {
-                            val hit = com.eddyizm.tempus.lite.LiteCatalog.artistRefByName(name) ?: return@Thread
-                            activity?.runOnUiThread { if (isAdded) NavHostFragment.findNavController(this@DriftSpotifyPlaylistFragment)
-                                .navigate(R.id.driftSpotifyPlaylistFragment, args(hit.first, hit.second.name, hit.second.picture)) }
-                        }.start() }),
+                        openArtist = { name -> com.eddyizm.tempus.helper.DriftIo.run {
+                            val hit = runCatching { com.eddyizm.tempus.lite.LiteCatalog.artistRefByName(name) }.getOrNull()
+                            activity?.runOnUiThread {
+                                if (!isAdded) return@runOnUiThread
+                                if (hit == null) Toast.makeText(requireContext(), R.string.lite_artist_not_found, Toast.LENGTH_SHORT).show()
+                                else NavHostFragment.findNavController(this@DriftSpotifyPlaylistFragment)
+                                    .navigate(R.id.driftSpotifyPlaylistFragment, args(hit.first, hit.second.name, hit.second.picture))
+                            }
+                        } }),
                 )
             }
         }
@@ -344,13 +353,15 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
 
     val name = pl?.name ?: name0 ?: ""
     val cover = pl?.cover ?: cover0
-    LazyColumn(Modifier.fillMaxSize().background(SBg), contentPadding = PaddingValues(bottom = 180.dp)) {
+    // download states by song id (positions go stale when the playlist changes); refreshed with every poll
+    val states = remember(bulk) { com.eddyizm.tempus.lite.LiteCatalog.itemStates(id) }
+    LazyColumn(Modifier.fillMaxSize().background(SBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
         item {
             Box(Modifier.fillMaxWidth()) {
                 if (cover != null) GlideImage(cover, null, Modifier.matchParentSize().blur(60.dp), contentScale = ContentScale.Crop, alpha = 0.55f)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, SBg))))
                 Column(Modifier.statusBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("←", color = SHi, fontSize = 26.sp, modifier = Modifier.align(Alignment.Start).clip(CircleShape).clickable(onClick = back).padding(8.dp))
+                    com.eddyizm.tempus.lite.GlyphButton("←", stringResource(R.string.lite_back), back, Modifier.align(Alignment.Start), color = SHi, fontSize = 26.sp)
                     Box(Modifier.size(220.dp).clip(RoundedCornerShape(6.dp)).background(SCard)) {
                         if (cover != null) GlideImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
@@ -369,7 +380,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                         if (b.active) {
                             val frac by androidx.compose.animation.core.animateFloatAsState(b.progress / 100f, label = "bulk")
                             androidx.compose.material3.LinearProgressIndicator(
-                                progress = { frac }, color = SAcc, trackColor = DriftColors.cardHi, gapSize = 0.dp, drawStopIndicator = {},
+                                progress = { frac }, color = SAcc, trackColor = DriftPalette.cardHi, gapSize = 0.dp, drawStopIndicator = {},
                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(RoundedCornerShape(2.dp)))
                         }
                     }
@@ -434,7 +445,8 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                 Text(stringResource(R.string.lite_top_tracks), color = SHi, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
             }
         }
-        itemsIndexed(pl?.tracks.orEmpty()) { i, t ->
+        // the same song can be in a playlist twice: the position keeps the keys unique
+        itemsIndexed(pl?.tracks.orEmpty(), key = { i, t -> "t:$i:" + (t.songId ?: t.title) }) { i, t ->
             val mine = t.songId != null
             val current = mine && t.songId == playingId
             Row(Modifier.fillMaxWidth().then(if (current) Modifier.background(SAcc.copy(alpha = 0.13f)) else Modifier)
@@ -448,7 +460,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val yt = com.eddyizm.tempus.lite.LiteTracks.isLite(t.songId)
-                val ytState = if (yt) bulk?.items?.get(i) else null
+                val ytState = if (yt) t.songId?.let { states[it] } else null
                 if (mine && (ytState == null || ytState.state == "done")) {
                     // Drift: track downloaded on the phone, same icon as the other lists
                     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -457,7 +469,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                         Modifier.padding(start = 8.dp).size(16.dp))
                 }
                 if (!mine || (ytState != null && ytState.state != "done")) {
-                    val st = bulk?.items?.get(i)
+                    val st = t.songId?.let { states[it] }
                     val (label, icon) = when (st?.state) {
                         "waiting" -> stringResource(R.string.drift_state_waiting) to com.eddyizm.tempus.R.drawable.ic_timer
                         "searching" -> stringResource(R.string.lite_state_searching) to com.eddyizm.tempus.R.drawable.ic_search
@@ -478,15 +490,14 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                             val f by androidx.compose.animation.core.animateFloatAsState(st.progress / 100f, label = "track")
                             val mod = Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
                             if (st.state == "downloading" && st.progress > 0)
-                                androidx.compose.material3.LinearProgressIndicator(progress = { f }, color = SAcc, trackColor = DriftColors.cardHi, gapSize = 0.dp, drawStopIndicator = {}, modifier = mod)
-                            else androidx.compose.material3.LinearProgressIndicator(color = SLo, trackColor = DriftColors.cardHi, gapSize = 0.dp, modifier = mod)
+                                androidx.compose.material3.LinearProgressIndicator(progress = { f }, color = SAcc, trackColor = DriftPalette.cardHi, gapSize = 0.dp, drawStopIndicator = {}, modifier = mod)
+                            else androidx.compose.material3.LinearProgressIndicator(color = SLo, trackColor = DriftPalette.cardHi, gapSize = 0.dp, modifier = mod)
                         }
                     }
                 }
                 // Drift: ⋮ = add to playlist, like, download, queue
-                if (mine) Text("⋮", color = SLo, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable {
-                    menuFor = t.songId
-                }.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp))
+                if (mine) com.eddyizm.tempus.lite.GlyphButton("⋮", stringResource(R.string.content_description_more_options), { menuFor = t.songId },
+                    color = SLo, fontSize = 22.sp, padding = PaddingValues(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp))
             }
         }
     }
@@ -496,7 +507,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
 private fun Pill(text: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     val accentText = com.eddyizm.tempus.helper.DriftAccent.composeText
-    Box(Modifier.clip(shape).then(if (filled) Modifier.background(if (enabled) SAcc else DriftColors.cardHi) else Modifier.border(1.dp, if (enabled) accentText else SLo, shape))
+    Box(Modifier.clip(shape).then(if (filled) Modifier.background(if (enabled) SAcc else DriftPalette.cardHi) else Modifier.border(1.dp, if (enabled) accentText else SLo, shape))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(text, color = if (filled) (if (enabled) Color(com.eddyizm.tempus.helper.DriftAccent.onAccent()) else SHi) else (if (enabled) accentText else SLo), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }

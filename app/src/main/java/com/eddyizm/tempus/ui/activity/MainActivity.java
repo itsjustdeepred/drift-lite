@@ -52,7 +52,7 @@ import com.eddyizm.tempus.subsonic.models.SubsonicResponse;
 import com.eddyizm.tempus.ui.activity.base.BaseActivity;
 import com.eddyizm.tempus.navigation.BottomSheetController;
 import com.eddyizm.tempus.navigation.BottomSheetHelper;
-import com.eddyizm.tempus.ui.components.DriftColors;
+import com.eddyizm.tempus.ui.components.DriftPalette;
 import com.eddyizm.tempus.ui.dialog.ConnectionAlertDialog;
 import com.eddyizm.tempus.ui.dialog.ServerUnreachableDialog;
 import com.eddyizm.tempus.ui.fragment.PlayerBottomSheetFragment;
@@ -97,6 +97,9 @@ public class MainActivity extends BaseActivity {
     private BottomSheetController bottomSheetController;
     public BottomSheetBehavior bottomSheetBehavior;
     private boolean isLandscape = false;
+    // Drift (dp): mini player 60 + gap 8; with the floating bar also bar 64 + margin 12. Keep in sync with dimens.xml
+    private static final int PEEK_MINI = 68;
+    private static final int PEEK_MINI_AND_BAR = 144;
     private AssetLinkUtil.AssetLink pendingAssetLink;
 
     ConnectivityStatusBroadcastReceiver connectivityStatusBroadcastReceiver;
@@ -147,7 +150,7 @@ public class MainActivity extends BaseActivity {
         setUpEdgeToEdge(this);
         fixUpEdgeToEdge();
         super.onCreate(savedInstanceState);
-        DriftColors.setFrom(this);
+        DriftPalette.setFrom(this);
 
         bind = ActivityMainBinding.inflate(getLayoutInflater());
         View view = bind.getRoot();
@@ -289,53 +292,33 @@ public class MainActivity extends BaseActivity {
         driftCenterHome();
     }
 
-    // Drift: "Mix" opens "Made for you" (mixes only); Home in the center with a bigger icon
+    // Drift: floating glass bar with four tabs; the selected one takes the accent color picked in Appearance
     private void driftCenterHome() {
         com.google.android.material.bottomnavigation.BottomNavigationView nav = bind.bottomNavigation;
-        // Drift: the selected tab takes the accent color picked in Appearance
         android.content.res.ColorStateList tabs = new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
                 new int[]{com.eddyizm.tempus.helper.DriftAccent.textColor(), androidx.core.content.ContextCompat.getColor(this, R.color.drift_text_lo)});
         nav.setItemIconTintList(tabs);
         nav.setItemTextColor(tabs);
-        // Drift Lite: no mixes (Undertow generates them with AudioMuse): your playlists instead, Home stays in the center
-        if (com.eddyizm.tempus.BuildConfig.LITE) {
-            android.view.MenuItem mix = nav.getMenu().findItem(R.id.drift_mix_tab);
-            // the landscape layout has no Mix item
-            if (mix != null) {
-                mix.setTitle(R.string.lite_playlists);
-                mix.setIcon(R.drawable.ic_playlist);
+        // the landscape layout keeps the plain side rail
+        if (isLandscape) return;
+        com.eddyizm.tempus.ui.glass.GlassDrawable glass = com.eddyizm.tempus.ui.glass.GlassDrawable.attach(nav, 32f);
+        glass.setGlassTint(androidx.core.content.ContextCompat.getColor(this, R.color.drift_glass_tint));
+        glass.setSolid(androidx.core.content.ContextCompat.getColor(this, R.color.drift_glass_solid));
+        glass.setStroke(androidx.core.content.ContextCompat.getColor(this, R.color.drift_glass_edge));
+        // The bar floats: the system bar inset goes into its bottom margin, not into its height
+        int margin = getResources().getDimensionPixelSize(R.dimen.drift_bar_margin);
+        ViewCompat.setOnApplyWindowInsetsListener(nav, (v, insets) -> {
+            int bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
+            android.view.ViewGroup.MarginLayoutParams lp = (android.view.ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            if (lp.bottomMargin != margin + bottom) {
+                lp.bottomMargin = margin + bottom;
+                v.setLayoutParams(lp);
             }
-        }
-        nav.setOnItemSelectedListener(item -> {
-            if (item.getItemId() == R.id.drift_mix_tab) {
-                Bundle b = new Bundle();
-                b.putString(com.eddyizm.tempus.util.Constants.PLAYLIST_ALL, com.eddyizm.tempus.util.Constants.PLAYLIST_ALL);
-                b.putBoolean(com.eddyizm.tempus.util.Constants.PLAYLIST_MIXES, true);
-                navController.navigate(R.id.playlistCatalogueFragment, b);
-                return true;
-            }
-            return androidx.navigation.ui.NavigationUI.onNavDestinationSelected(item, navController);
+            v.setPadding(v.getPaddingLeft(), 0, v.getPaddingRight(), 0);
+            return insets;
         });
-        // The Mix tab (Playlists in Drift Lite) is not a menu destination: keep the bar on it when its page shows,
-        // also when coming back to it, otherwise the previous tab stays highlighted.
-        navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
-            boolean mixPage = destination.getId() == R.id.playlistCatalogueFragment && (com.eddyizm.tempus.BuildConfig.LITE
-                    || (arguments != null && arguments.getBoolean(com.eddyizm.tempus.util.Constants.PLAYLIST_MIXES, false)));
-            android.view.MenuItem mixItem = nav.getMenu().findItem(R.id.drift_mix_tab);
-            if (mixPage && mixItem != null) mixItem.setChecked(true);
-        });
-        nav.post(() -> {
-            View home = nav.findViewById(R.id.homeFragment);
-            if (home == null) return;
-            View icon = home.findViewById(com.google.android.material.R.id.navigation_bar_item_icon_view);
-            if (icon == null) return;
-            int size = Math.round(34 * getResources().getDisplayMetrics().density);
-            android.view.ViewGroup.LayoutParams lp = icon.getLayoutParams();
-            lp.width = size;
-            lp.height = size;
-            icon.setLayoutParams(lp);
-        });
+        ViewCompat.requestApplyInsets(nav);
     }
 
     public NavigationController getNavigationController() {
@@ -477,7 +460,9 @@ public class MainActivity extends BaseActivity {
         if (slideOffset < 0) return;
 
         if (navigationHeight == 0) {
-            navigationHeight = bind.bottomNavigation.getHeight();
+            // the bar floats above the screen edge: slide it out by its height plus the margin under it
+            android.view.ViewGroup.MarginLayoutParams lp = (android.view.ViewGroup.MarginLayoutParams) bind.bottomNavigation.getLayoutParams();
+            navigationHeight = bind.bottomNavigation.getHeight() + lp.bottomMargin;
         }
 
         float slideY = navigationHeight - navigationHeight * (1 - slideOffset);
@@ -487,6 +472,9 @@ public class MainActivity extends BaseActivity {
 
     public void setBottomNavigationBarVisibility(boolean visibility) {
         navigationController.setNavbarVisibility(visibility);
+        // the fade belongs to the floating bar (absent in the landscape layout)
+        View fade = findViewById(R.id.bottom_fade);
+        if (fade != null) fade.setVisibility(visibility ? View.VISIBLE : View.GONE);
     }
 
     public void toggleBottomNavigationBarVisibilityOnOrientationChange() {
@@ -494,19 +482,19 @@ public class MainActivity extends BaseActivity {
         // Ignore orientation change, bottom navbar always hidden
         if (Preferences.getHideBottomNavbarOnPortrait()) {
             navigationController.setNavbarVisibility(false);
-            bottomSheetController.setPeekHeight(56, displayDensity);
+            bottomSheetController.setPeekHeight(PEEK_MINI, displayDensity);
             navigationController.setSystemBarsVisibility(this, !isLandscape);
             return;
         }
 
         if (!isLandscape) {
             // Show app navbar + show system bars
-            bottomSheetController.setPeekHeight(136, displayDensity);
+            bottomSheetController.setPeekHeight(PEEK_MINI_AND_BAR, displayDensity);
             navigationController.setNavbarVisibility(true);
             navigationController.setSystemBarsVisibility(this, true);
         } else {
             // Hide app navbar + hide system bars
-            bottomSheetController.setPeekHeight(56, displayDensity);
+            bottomSheetController.setPeekHeight(PEEK_MINI, displayDensity);
             navigationController.setNavbarVisibility(false);
             navigationController.setSystemBarsVisibility(this, false);
         }
@@ -544,6 +532,8 @@ public class MainActivity extends BaseActivity {
                 getMediaBrowserListenableFuture().get().addListener(new Player.Listener() {
                     @Override
                     public void onIsPlayingChanged(boolean isPlaying) {
+                        // music actually started: the moment the battery exemption starts to matter
+                        if (isPlaying && !isFinishing() && !isDestroyed() && !getSupportFragmentManager().isStateSaved()) checkBatteryOptimization();
                         if (isPlaying && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_HIDDEN) {
                             setBottomSheetInPeek(true);
                         }
@@ -983,6 +973,13 @@ public class MainActivity extends BaseActivity {
             Insets displayCutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
 
             int topPadding = Math.max(systemBars.top, displayCutout.top);
+
+            // the strip behind the system navigation buttons follows their height (absent in the landscape layout)
+            View navScrim = findViewById(R.id.system_nav_scrim);
+            if (navScrim != null && navScrim.getLayoutParams().height != systemBars.bottom) {
+                navScrim.getLayoutParams().height = systemBars.bottom;
+                navScrim.requestLayout();
+            }
 
             rootView.setPadding(
                     systemBars.left,

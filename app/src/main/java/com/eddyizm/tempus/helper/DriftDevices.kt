@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.helper
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +45,9 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +61,9 @@ import com.eddyizm.tempus.upnp.UpnpRouteProvider
 import com.eddyizm.tempus.util.CastSupport
 import com.eddyizm.tempus.util.Preferences
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -111,6 +117,42 @@ object DriftDevices {
     }
 
     internal fun isRemote(r: MediaRouter.RouteInfo) = !r.isDefaultOrBluetooth
+
+    // Outlives the sheet: a group change made of several steps must not stop half-way when the sheet is dismissed.
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * "−" on the speaker the music is sent to: the music moves to the next speaker of the group, which takes the lead.
+     * That speaker leaves the group first, so it gets a route of its own; Drift then moves playback onto it (as when
+     * picking any device) and the rest of the group joins it again.
+     * Runs to the end even if the sheet closes meanwhile; [onChanged] is called on the main thread and may find the
+     * sheet gone.
+     */
+    internal fun handOver(context: Context, router: MediaRouter, old: String, group: com.eddyizm.tempus.upnp.SonosGroup, onChanged: () -> Unit) {
+        val app = context.applicationContext
+        val next = group.members.firstOrNull { it.id != old }?.id ?: return
+        val others = group.members.map { it.id }.filter { it != old && it != next }
+        fun failed() = android.widget.Toast.makeText(app, R.string.drift_devices_group_failed, android.widget.Toast.LENGTH_SHORT).show()
+        appScope.launch {
+            try {
+                if (!withContext(Dispatchers.IO) { com.eddyizm.tempus.upnp.SonosGroups.leave(next) }) { failed(); return@launch }
+                var route: MediaRouter.RouteInfo? = null
+                for (i in 0 until 30) {
+                    route = router.routes.firstOrNull { sonosId(it) == next }
+                    if (route != null) break
+                    kotlinx.coroutines.delay(150)
+                }
+                if (route == null) { failed(); return@launch }
+                route.select()
+                if (others.isNotEmpty()) withContext(Dispatchers.IO) { others.forEach { com.eddyizm.tempus.upnp.SonosGroups.join(it, next) } }
+            } catch (e: Exception) {
+                android.util.Log.w(TAG, "hand-over failed", e)
+                failed()
+            } finally {
+                onChanged()
+            }
+        }
+    }
 
     private val BT_OUTPUTS = setOf(
         android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
@@ -168,16 +210,41 @@ class DevicesSheet : BottomSheetDialogFragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { DevicesContent(onDone = { dismissAllowingStateLoss() }) }
         }
+
+    // Glass sheet: where the system can blur behind a window (Android 12+, not in power saving) the screen under
+    // the sheet is blurred and the sheet turns translucent; elsewhere it stays opaque.
+    override fun onStart() {
+        super.onStart()
+        val window = dialog?.window ?: return
+        // the sheet surface (rounded top, color) is drawn by Compose
+        (view?.parent as? View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        val blur = android.os.Build.VERSION.SDK_INT >= 31 && window.windowManager.isCrossWindowBlurEnabled
+        if (blur) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.apply { blurBehindRadius = (22 * resources.displayMetrics.density).toInt() }
+        }
+        sheetGlass.value = blur
+    }
 }
 
+private val sheetGlass = androidx.compose.runtime.mutableStateOf(false)
+
 private val Green get() = DriftAccent.compose
-private val Sub get() = if (DriftColors.dark) Color(0xFFB3B3B3) else DriftColors.textLo
-private val RowBg get() = if (DriftColors.dark) Color(0xFF2E2E34) else DriftColors.card
-private val SheetBg get() = if (DriftColors.dark) Color(0xFF242429) else DriftColors.surface
-private val Handle get() = if (DriftColors.dark) Color(0xFF5A5A60) else Color(0x33000000)
-private val ChipBg get() = if (DriftColors.dark) Color(0xFF3E3E44) else DriftColors.cardHi
-private val SliderTrack get() = if (DriftColors.dark) Color(0xFF4D4D4D) else Color(0x33000000)
-private val Hi get() = DriftColors.text
+private val Sub get() = if (DriftPalette.dark) Color(0xFFB3B3B3) else DriftPalette.textLo
+private val RowBg get() = when {
+    sheetGlass.value -> if (DriftPalette.dark) Color(0x1AFFFFFF) else Color(0x0F000000)
+    DriftPalette.dark -> Color(0xFF2E2E34)
+    else -> DriftPalette.card
+}
+private val SheetBg get() = when {
+    sheetGlass.value -> if (DriftPalette.dark) Color(0xB817171C) else Color(0xC7FFFFFF)
+    DriftPalette.dark -> Color(0xFF242429)
+    else -> DriftPalette.surface
+}
+private val Handle get() = if (DriftPalette.dark) Color(0xFF5A5A60) else Color(0x33000000)
+private val ChipBg get() = if (DriftPalette.dark) Color(0xFF3E3E44) else DriftPalette.cardHi
+private val SliderTrack get() = if (DriftPalette.dark) Color(0xFF4D4D4D) else Color(0x33000000)
+private val Hi get() = DriftPalette.text
 
 @Composable
 private fun DevicesContent(onDone: () -> Unit) {
@@ -185,10 +252,15 @@ private fun DevicesContent(onDone: () -> Unit) {
     val router = remember { MediaRouter.getInstance(ctx.applicationContext) }
     val sel = remember { DriftDevices.selector(ctx) }
     var tick by remember { mutableIntStateOf(0) }
+    // Read on every open and whenever an audio output or a route comes or goes (not on every router event, which
+    // include volume changes): no "ghost" Bluetooth devices that are no longer connected
+    var bt by remember { androidx.compose.runtime.mutableStateOf(DriftDevices.connectedBluetooth(ctx)) }
 
     // Drift: Sonos groups changed (here or in the Sonos app)
+    // called from the scan thread or from whichever thread changed a group: the state is written on the main one
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     DisposableEffect(Unit) {
-        val l: () -> Unit = { tick++ }
+        val l: () -> Unit = { main.post { tick++ } }
         com.eddyizm.tempus.upnp.SonosGroups.addListener(l)
         onDispose { com.eddyizm.tempus.upnp.SonosGroups.removeListener(l) }
     }
@@ -201,36 +273,11 @@ private fun DevicesContent(onDone: () -> Unit) {
         }
     }
 
-    /**
-     * "−" on the speaker the music is sent to: the music moves to the next speaker of the group, which takes the lead.
-     * That speaker leaves the group first, so it gets a route of its own; Drift then moves playback onto it (as when
-     * picking any device) and the rest of the group joins it again.
-     */
-    fun handOver(old: String, group: com.eddyizm.tempus.upnp.SonosGroup) {
-        val next = group.members.firstOrNull { it.id != old }?.id ?: return
-        val others = group.members.map { it.id }.filter { it != old && it != next }
-        scope.launch {
-            if (!withContext(Dispatchers.IO) { com.eddyizm.tempus.upnp.SonosGroups.leave(next) }) {
-                android.widget.Toast.makeText(ctx, R.string.drift_devices_group_failed, android.widget.Toast.LENGTH_SHORT).show(); return@launch
-            }
-            var route: MediaRouter.RouteInfo? = null
-            for (i in 0 until 30) {
-                route = router.routes.firstOrNull { DriftDevices.sonosId(it) == next }
-                if (route != null) break
-                kotlinx.coroutines.delay(150)
-            }
-            if (route == null) { android.widget.Toast.makeText(ctx, R.string.drift_devices_group_failed, android.widget.Toast.LENGTH_SHORT).show(); return@launch }
-            route.select()
-            if (others.isNotEmpty()) withContext(Dispatchers.IO) { others.forEach { com.eddyizm.tempus.upnp.SonosGroups.join(it, next) } }
-            tick++
-        }
-    }
-
     // Active discovery only while the sheet is open; every change redraws the list
     DisposableEffect(Unit) {
         val cb = object : MediaRouter.Callback() {
-            override fun onRouteAdded(r: MediaRouter, route: MediaRouter.RouteInfo) { tick++ }
-            override fun onRouteRemoved(r: MediaRouter, route: MediaRouter.RouteInfo) { tick++ }
+            override fun onRouteAdded(r: MediaRouter, route: MediaRouter.RouteInfo) { bt = DriftDevices.connectedBluetooth(ctx); tick++ }
+            override fun onRouteRemoved(r: MediaRouter, route: MediaRouter.RouteInfo) { bt = DriftDevices.connectedBluetooth(ctx); tick++ }
             override fun onRouteChanged(r: MediaRouter, route: MediaRouter.RouteInfo) { tick++ }
             override fun onRouteVolumeChanged(r: MediaRouter, route: MediaRouter.RouteInfo) { tick++ }
             override fun onRouteSelected(r: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) { tick++ }
@@ -240,16 +287,14 @@ private fun DevicesContent(onDone: () -> Unit) {
         // Headphones or car connecting/disconnecting while the sheet is open
         val audio = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
         val devices = object : android.media.AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { tick++ }
-            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { tick++ }
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { bt = DriftDevices.connectedBluetooth(ctx); tick++ }
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { bt = DriftDevices.connectedBluetooth(ctx); tick++ }
         }
-        audio.registerAudioDeviceCallback(devices, null)
+        audio.registerAudioDeviceCallback(devices, main)
         onDispose { router.removeCallback(cb); audio.unregisterAudioDeviceCallback(devices) }
     }
 
     if (tick < 0) return  // reads tick: every router event redraws
-    // Recomputed on every open and every change: no "ghost" Bluetooth devices that are no longer connected
-    val bt = DriftDevices.connectedBluetooth(ctx)
     val selected = router.selectedRoute
     val current = if (DriftDevices.isPresent(selected, bt)) selected else router.defaultRoute
     val routes = router.routes.filter {
@@ -258,7 +303,7 @@ private fun DevicesContent(onDone: () -> Unit) {
         .sortedWith(compareBy({ it.isBluetooth }, { DriftDevices.name(ctx, it).lowercase() }))
 
     Column(
-        Modifier.fillMaxWidth().background(SheetBg).navigationBarsPadding()
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(SheetBg).navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(CircleShape).background(Handle))
@@ -272,7 +317,7 @@ private fun DevicesContent(onDone: () -> Unit) {
             curSonos, com.eddyizm.tempus.upnp.SonosGroups.groupOf(curSonos), router, onDisconnect = { router.unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED); onDone() },
             onRemove = { id ->
                 val g = com.eddyizm.tempus.upnp.SonosGroups.groupOf(curSonos)
-                if (id == curSonos && g != null && g.size > 1) handOver(id, g) else groupChange { com.eddyizm.tempus.upnp.SonosGroups.leave(id) }
+                if (id == curSonos && g != null && g.size > 1) DriftDevices.handOver(ctx, router, id, g) { tick++ } else groupChange { com.eddyizm.tempus.upnp.SonosGroups.leave(id) }
             })
 
         Spacer(Modifier.height(22.dp))
@@ -319,7 +364,8 @@ private fun CurrentDevice(r: MediaRouter.RouteInfo, name: String, kind: String, 
             }
             if (DriftDevices.isRemote(r)) {
                 Text(stringResource(R.string.drift_devices_disconnect), color = Hi, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).background(ChipBg).clickable { onDisconnect() }
+                    modifier = Modifier.minimumInteractiveComponentSize().clip(CircleShape).background(ChipBg)
+                        .clickable(role = Role.Button) { onDisconnect() }
                         .padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
@@ -330,7 +376,7 @@ private fun CurrentDevice(r: MediaRouter.RouteInfo, name: String, kind: String, 
             Slider(
                 value = v, valueRange = 0f..r.volumeMax.toFloat(),
                 onValueChange = { v = it; r.requestSetVolume(it.toInt()) },
-                colors = SliderDefaults.colors(thumbColor = if (DriftColors.dark) Color.White else Green, activeTrackColor = Green, inactiveTrackColor = SliderTrack),
+                colors = SliderDefaults.colors(thumbColor = if (DriftPalette.dark) Color.White else Green, activeTrackColor = Green, inactiveTrackColor = SliderTrack),
             )
         }
     }
@@ -363,26 +409,49 @@ private class Latest(private val scope: kotlinx.coroutines.CoroutineScope, priva
 private fun SonosVolumes(coordinator: String, group: com.eddyizm.tempus.upnp.SonosGroup?, onRemove: (String) -> Unit) {
     val members = group?.members ?: listOf(com.eddyizm.tempus.upnp.SonosGroup.Member(coordinator, ""))
     val key = members.joinToString { it.id }
-    var vols by remember { androidx.compose.runtime.mutableStateOf<Map<String, Int>>(emptyMap()) }
+    // written on the main thread only: the speakers report from one event thread each
+    val vols = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var all by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
-    var reread by remember { mutableIntStateOf(0) }
+    // a slider under the finger is not moved by the speakers' own (slightly late) reports
+    val touched = remember { java.util.concurrent.ConcurrentHashMap<String, Long>() }
+    fun busy(id: String) = System.currentTimeMillis() - (touched[id] ?: 0L) < TOUCH_MS
+    var groupDirty by remember { mutableIntStateOf(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    androidx.compose.runtime.LaunchedEffect(key, reread) {
-        if (reread > 0) kotlinx.coroutines.delay(400)
-        withContext(Dispatchers.IO) {
-            vols = members.mapNotNull { m -> com.eddyizm.tempus.upnp.SonosGroups.volume(m.id)?.let { m.id to it } }.toMap()
-            all = if (members.size > 1) com.eddyizm.tempus.upnp.SonosGroups.groupVolume(coordinator) else null
+    androidx.compose.runtime.LaunchedEffect(key) {
+        val (each, whole) = withContext(Dispatchers.IO) {
+            members.mapNotNull { m -> com.eddyizm.tempus.upnp.SonosGroups.volume(m.id)?.let { m.id to it } }.toMap() to
+                (if (members.size > 1) com.eddyizm.tempus.upnp.SonosGroups.groupVolume(coordinator) else null)
         }
+        vols.clear()
+        vols.putAll(each)
+        all = whole
+    }
+    // the speakers report every change, whoever made it (these sliders, the volume keys, the Sonos app)
+    DisposableEffect(key) {
+        val watch = com.eddyizm.tempus.upnp.SonosVolumeWatch(members.map { it.id }) { id, v ->
+            main.post {
+                if (!busy(id)) vols[id] = v
+                groupDirty++
+            }
+        }
+        onDispose { watch.close() }
+    }
+    // the group level follows its speakers: asked once they have settled, not while it is being dragged
+    androidx.compose.runtime.LaunchedEffect(groupDirty) {
+        if (groupDirty == 0 || members.size < 2) return@LaunchedEffect
+        kotlinx.coroutines.delay(250)
+        while (busy(GROUP)) kotlinx.coroutines.delay(200)
+        withContext(Dispatchers.IO) { com.eddyizm.tempus.upnp.SonosGroups.groupVolume(coordinator) }?.let { all = it }
     }
     val groupSender = remember(coordinator) { Latest(scope) { com.eddyizm.tempus.upnp.SonosGroups.setGroupVolume(coordinator, it) } }
     val senders = remember(key) { members.associate { m -> m.id to Latest(scope) { com.eddyizm.tempus.upnp.SonosGroups.setVolume(m.id, it) } } }
+    fun setOne(id: String, x: Int) { touched[id] = System.currentTimeMillis(); vols[id] = x; senders[id]?.set(x) }
     Spacer(Modifier.height(6.dp))
     if (members.size > 1) {
         all?.let { a ->
             Text(stringResource(R.string.drift_devices_all_speakers), color = Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            VolumeSlider(a) { v -> all = v; groupSender.set(v) }
-            // the speakers move with the group: read them again once it stops
-            androidx.compose.runtime.LaunchedEffect(a) { kotlinx.coroutines.delay(600); reread++ }
+            VolumeSlider(a) { v -> touched[GROUP] = System.currentTimeMillis(); all = v; groupSender.set(v) }
         }
         members.sortedBy { if (it.id == coordinator) 0 else 1 }.forEach { m ->
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -390,19 +459,26 @@ private fun SonosVolumes(coordinator: String, group: com.eddyizm.tempus.upnp.Son
                 Spacer(Modifier.width(8.dp))
                 Text(m.name, color = Hi, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 // on the lead speaker too: the music then moves to the next one
-                Icon(painterResource(R.drawable.ic_minus), stringResource(R.string.drift_devices_remove_from_group), tint = Hi,
-                    modifier = Modifier.clip(CircleShape).background(ChipBg).clickable { onRemove(m.id) }.padding(6.dp).size(16.dp))
+                // the description is set here and not on the Icon, which would also mark the button as an image
+                val remove = stringResource(R.string.drift_devices_remove_from_group) + ": " + m.name
+                Icon(painterResource(R.drawable.ic_minus), null, tint = Hi,
+                    modifier = Modifier.minimumInteractiveComponentSize().clip(CircleShape).background(ChipBg)
+                        .clickable(role = Role.Button) { onRemove(m.id) }
+                        .semantics { contentDescription = remove }.padding(6.dp).size(16.dp))
             }
-            vols[m.id]?.let { v -> VolumeSlider(v) { x -> vols = vols + (m.id to x); senders[m.id]?.set(x) } }
+            vols[m.id]?.let { v -> VolumeSlider(v) { x -> setOne(m.id, x) } }
         }
-    } else vols[coordinator]?.let { v -> VolumeSlider(v) { x -> vols = vols + (coordinator to x); senders[coordinator]?.set(x) } }
+    } else vols[coordinator]?.let { v -> VolumeSlider(v) { x -> setOne(coordinator, x) } }
 }
+
+private const val TOUCH_MS = 1200L
+private const val GROUP = "group"
 
 @Composable
 private fun VolumeSlider(value: Int, onChange: (Int) -> Unit) {
     Slider(
         value = value.toFloat(), valueRange = 0f..100f, onValueChange = { onChange(it.toInt()) },
-        colors = SliderDefaults.colors(thumbColor = if (DriftColors.dark) Color.White else Green, activeTrackColor = Green, inactiveTrackColor = SliderTrack),
+        colors = SliderDefaults.colors(thumbColor = if (DriftPalette.dark) Color.White else Green, activeTrackColor = Green, inactiveTrackColor = SliderTrack),
     )
 }
 
@@ -422,7 +498,12 @@ private fun DeviceRow(r: MediaRouter.RouteInfo, name: String, connecting: Boolea
         }
         if (connecting) CircularProgressIndicator(Modifier.size(18.dp), color = Green, strokeWidth = 2.dp)
         // Drift: "+" = play here too, together with the current Sonos
-        else if (onAdd != null) Icon(painterResource(R.drawable.ic_add), stringResource(R.string.drift_devices_add_to_group), tint = Hi,
-            modifier = Modifier.clip(CircleShape).background(ChipBg).clickable { onAdd() }.padding(8.dp).size(18.dp))
+        else if (onAdd != null) {
+            val add = stringResource(R.string.drift_devices_add_to_group) + ": " + name
+            Icon(painterResource(R.drawable.ic_add), null, tint = Hi,
+                modifier = Modifier.minimumInteractiveComponentSize().clip(CircleShape).background(ChipBg)
+                    .clickable(role = Role.Button) { onAdd() }
+                    .semantics { contentDescription = add }.padding(8.dp).size(18.dp))
+        }
     }
 }

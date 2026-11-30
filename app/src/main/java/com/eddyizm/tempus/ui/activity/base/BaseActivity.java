@@ -47,7 +47,6 @@ public class BaseActivity extends AppCompatActivity {
         com.eddyizm.tempus.helper.DriftAccent.apply(this);
         CastSupport.initializeCastContext(this);
         initializeDownloader();
-        checkBatteryOptimization();
         checkPermission();
         checkAlwaysOnDisplay();
     }
@@ -80,7 +79,8 @@ public class BaseActivity extends AppCompatActivity {
     // Drift: asked at most once per app start, and in Lite not on top of the first-launch questions
     private static boolean batteryAsked = false;
 
-    private void checkBatteryOptimization() {
+    /** Asked when music first shows up in this run (MainActivity), not on top of the home screen at launch. */
+    protected void checkBatteryOptimization() {
         if (batteryAsked) return;
         if (!com.eddyizm.tempus.flavor.FlavorHooks.getOnboarded()) return;
         if (detectBatteryOptimization() && Preferences.askForOptimization()) {

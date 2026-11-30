@@ -3,4 +3,10 @@
 <resources>
     <color name="drift_bg">#FF0B0B0F</color>
     <color name="drift_text_lo">#FFA7A7B3</color>
+    <color name="drift_bg_fade_mid">#EB0B0B0F</color>
+    <color name="drift_bg_fade_end">#000B0B0F</color>
+    <color name="drift_glass_tint">#F5101016</color>
+    <color name="drift_glass_solid">#F217171C</color>
+    <color name="drift_glass_edge">#29FFFFFF</color>
+    <color name="drift_nav_indicator">#1FFFFFFF</color>
 </resources>

@@ -11,6 +11,9 @@ import com.google.gson.reflect.TypeToken
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Drift Lite: songs not in the library that come from YouTube. Each song has a stable id
@@ -24,7 +27,9 @@ object LiteTracks {
 
     data class T(val id: String, val title: String, val artist: String, val duration: Int, val cover: String?,
                  @Volatile var videoId: String? = null, @Volatile var file: String? = null, @Volatile var algo: Int = 0,
-                 @Volatile var liked: Long = 0, @Volatile var plays: Int = 0, @Volatile var lastPlay: Long = 0)
+                 @Volatile var liked: Long = 0, @Volatile var plays: Int = 0, @Volatile var lastPlay: Long = 0,
+                 /** Last time the entry was registered or read (0 in indexes written before this field existed). */
+                 @Volatile var seen: Long = 0)
 
     private val ctx get() = App.getContext()
     private val dir get() = File(ctx.filesDir, "lite").apply { mkdirs() }
@@ -33,20 +38,53 @@ object LiteTracks {
     val musicDir: File get() = File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: File(ctx.filesDir, "music"), "Drift").apply { mkdirs() }
 
     private val gson = Gson()
-    private val map: ConcurrentHashMap<String, T> by lazy { ConcurrentHashMap<String, T>().also { load(it) } }
+    // songs with a file on the phone (id -> file time): the disk is checked once at load, then kept current by
+    // download/delete, so lists and rows never stat files while drawing
+    private val downloadedAt = ConcurrentHashMap<String, Long>()
+    private val map: ConcurrentHashMap<String, T> by lazy { ConcurrentHashMap<String, T>().also { load(it); flushOnBackground() } }
 
     private fun load(m: ConcurrentHashMap<String, T>) {
         runCatching {
             val list: List<T?> = gson.fromJson(indexFile.readText(), object : TypeToken<List<T?>>() {}.type)
             list.filter { valid(it) }.forEach { m[it!!.id] = it }
         }
+        downloadedAt.clear()
+        m.values.forEach { t -> t.file?.let { File(it) }?.takeIf { it.isFile }?.let { downloadedAt[t.id] = it.lastModified() } }
+        // entries from before "seen" existed start their clock now
+        val now = System.currentTimeMillis()
+        m.values.forEach { if (it.seen == 0L) it.seen = now }
+        runCatching { writer.schedule(Runnable { prune() }, 30, TimeUnit.SECONDS) }
+    }
+
+    private const val PRUNE_ABOVE = 2000
+    private const val PRUNE_AFTER_MS = 45L * 24 * 3600 * 1000
+
+    /**
+     * Every search result that was opened or played once enters the index and would stay forever. When it grows past
+     * [PRUNE_ABOVE], entries not touched for 45 days go, unless they are liked, played, saved offline or in a playlist.
+     */
+    private fun prune() {
+        if (map.size <= PRUNE_ABOVE) return
+        val keep = runCatching { LitePlaylists.all().flatMap { it.tracks }.toHashSet() }.getOrNull() ?: return
+        val limit = System.currentTimeMillis() - PRUNE_AFTER_MS
+        val gone = map.values.filter { it.liked == 0L && it.plays == 0 && it.file == null && it.seen < limit && it.id !in keep }
+        if (gone.isEmpty()) return
+        gone.forEach { map.remove(it.id) }
+        Log.i(TAG, "pruned ${gone.size} unused entries, ${map.size} left")
+        persist()
+    }
+
+    /** Marks an entry as in use; written with the next change (not worth a write of its own more than once a day). */
+    private fun touch(t: T) {
+        val now = System.currentTimeMillis()
+        if (now - t.seen > 24L * 3600 * 1000) { t.seen = now; persist() }
     }
 
     /** After a restore: re-reads the index; offline files that no longer exist are forgotten. */
     fun reload() {
         map.clear(); load(map)
-        map.values.forEach { t -> if (t.file != null && !File(t.file!!).isFile) t.file = null }
-        persist()
+        map.values.forEach { t -> if (t.file != null && !downloadedAt.containsKey(t.id)) t.file = null }
+        persistNow()
     }
 
     /** Index for the backup (without file paths, which are meaningless on another phone). */
@@ -54,16 +92,51 @@ object LiteTracks {
     fun importJson(json: String) {
         val list: List<T> = (gson.fromJson<List<T?>>(json, object : TypeToken<List<T?>>() {}.type) ?: emptyList()).filter { valid(it) }.map { it!! }
         list.forEach { t -> map[t.id] = t.copy(file = map[t.id]?.file, liked = maxOf(t.liked, map[t.id]?.liked ?: 0)) }
-        persist()
+        persistNow()
     }
 
-    @Synchronized
+    // The index is written by one background thread, at most about once a second: callers (often the main thread)
+    // only mark it dirty. A change made while a write is running marks it dirty again, so nothing is lost.
+    private const val PERSIST_DELAY_MS = 1000L
+    private val writer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "lite-tracks-writer").apply { isDaemon = true } }
+    private val dirty = AtomicBoolean(false)
+    private val scheduled = AtomicBoolean(false)
+
     private fun persist() {
+        dirty.set(true)
+        if (scheduled.compareAndSet(false, true)) {
+            runCatching { writer.schedule(Runnable { scheduled.set(false); writeIfDirty() }, PERSIST_DELAY_MS, TimeUnit.MILLISECONDS) }
+                .onFailure { scheduled.set(false) }
+        }
+    }
+
+    /** Writes pending changes right away, on the writer thread (app going to background, a finished download). */
+    fun flush() {
+        if (dirty.get()) runCatching { writer.execute { writeIfDirty() } }
+    }
+
+    /** Writes on the calling thread (restore: the caller needs the file on disk when it returns). */
+    private fun persistNow() { dirty.set(true); writeIfDirty() }
+
+    @Synchronized
+    private fun writeIfDirty() {
+        if (!dirty.compareAndSet(true, false)) return
         runCatching {
             val tmp = File(dir, "tracks.json.tmp")
             tmp.writeText(gson.toJson(map.values.toList()))
-            tmp.renameTo(indexFile)
-        }.onFailure { Log.w(TAG, "persist", it) }
+            if (!tmp.renameTo(indexFile)) throw java.io.IOException("rename failed")
+        }.onFailure { dirty.set(true); Log.w(TAG, "persist", it) }
+    }
+
+    /** Pending changes are written as soon as the app leaves the screen, without waiting for the delay. */
+    private fun flushOnBackground() {
+        runCatching {
+            App.getInstance().registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+                override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) flush() }
+                override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+                @Deprecated("Deprecated in Java") override fun onLowMemory() = Unit
+            })
+        }
     }
 
     @Suppress("SENSELESS_COMPARISON")
@@ -83,9 +156,10 @@ object LiteTracks {
         val old = map[id]
         if (old == null || (old.cover == null && cover != null) || (old.videoId == null && videoId != null)) {
             map[id] = T(id, title, artist, if (duration > 0) duration else old?.duration ?: 0, cover ?: old?.cover, old?.videoId ?: videoId, old?.file,
-                if (old?.videoId != null) old.algo else if (videoId != null) LiteYouTube.FIND_VERSION else 0)
+                if (old?.videoId != null) old.algo else if (videoId != null) LiteYouTube.FIND_VERSION else 0,
+                old?.liked ?: 0, old?.plays ?: 0, old?.lastPlay ?: 0, System.currentTimeMillis())
             persist()
-        }
+        } else touch(old)
         return id
     }
 
@@ -112,19 +186,20 @@ object LiteTracks {
 
     fun liked(): List<T> = map.values.filter { it.liked > 0 }.sortedByDescending { it.liked }
 
-    /** Songs saved on the phone, most recent first. */
-    fun downloaded(): List<T> = map.values.filter { t -> t.file?.let { File(it).isFile } == true }
-        .sortedByDescending { File(it.file!!).lastModified() }
+    /** Songs saved on the phone, most recent first (from memory: no disk access). */
+    fun downloaded(): List<T> = map.values.mapNotNull { t -> downloadedAt[t.id]?.let { at -> t to at } }
+        .sortedByDescending { it.second }.map { it.first }
 
-    fun get(id: String): T? = map[id]
+    fun get(id: String): T? = map[id]?.also { touch(it) }
 
-    fun isDownloaded(id: String): Boolean = map[id]?.file?.let { File(it).isFile } == true
+    /** From memory: cheap enough for list rows. */
+    fun isDownloaded(id: String): Boolean = map.containsKey(id) && downloadedAt.containsKey(id)
 
     /** The song as a Child, to queue like any other. */
     @JvmStatic
     fun child(id: String): Child? {
         val t = map[id] ?: return null
-        val file = t.file?.takeIf { File(it).isFile }
+        val file = t.file?.takeIf { downloadedAt.containsKey(id) }
         return Child(id).apply {
             title = t.title; artist = t.artist; album = "YouTube"; duration = t.duration.takeIf { it > 0 }
             coverArtId = t.cover; path = file; suffix = file?.substringAfterLast('.')
@@ -136,7 +211,11 @@ object LiteTracks {
     /** Offline file if present, otherwise ytm://id ([resolve] resolves it when the player opens the stream). */
     @JvmStatic
     fun uri(id: String): Uri {
-        map[id]?.file?.let { val f = File(it); if (f.isFile) return Uri.fromFile(f) }
+        map[id]?.file?.let {
+            val f = File(it)
+            if (f.isFile) return Uri.fromFile(f)
+            downloadedAt.remove(id)  // removed from outside the app: stream it again
+        }
         return Uri.Builder().scheme(SCHEME).authority(id.removePrefix(PREFIX)).build()
     }
 
@@ -186,6 +265,17 @@ object LiteTracks {
 
     private fun safe(s: String) = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), " ").replace(Regex("\\s+"), " ").trim().take(80)
 
+    private var swept = false
+
+    /** Leftovers of downloads cut short (app killed): removed once, before the first download of this run starts. */
+    @Synchronized
+    fun sweepPartFiles() {
+        if (swept) return
+        swept = true
+        runCatching { musicDir.listFiles { f -> f.isFile && f.name.endsWith(".part") }?.forEach { it.delete() } }
+            .onFailure { Log.w(TAG, "sweep", it) }
+    }
+
     /** Saves the song to the phone. [progress] 0..100. */
     fun download(id: String, cancelled: () -> Boolean = { false }, progress: (Float) -> Unit): Boolean {
         if (isDownloaded(id)) return true
@@ -214,9 +304,11 @@ object LiteTracks {
                         }
                     }
                 }
-                if (!part.renameTo(out)) return false
+                if (!part.renameTo(out)) { part.delete(); return false }
                 t.file = out.path
-                persist()
+                map[id]?.file = out.path  // the entry may have been replaced by register() meanwhile
+                downloadedAt[id] = out.lastModified()
+                persist(); flush()
                 progress(100f)
                 return true
             } catch (e: Exception) {
@@ -230,8 +322,11 @@ object LiteTracks {
 
     fun delete(id: String) {
         val t = map[id] ?: return
-        t.file?.let { File(it).delete() }
+        downloadedAt.remove(id)
+        val path = t.file
         t.file = null
         persist()
+        // the file is removed off the calling (main) thread
+        if (path != null) runCatching { writer.execute { File(path).delete() } }
     }
 }

@@ -53,7 +53,7 @@ public class PlayerBottomSheetFragment extends Fragment {
     @androidx.annotation.NonNull
     @Override
     public android.view.LayoutInflater onGetLayoutInflater(@androidx.annotation.Nullable android.os.Bundle savedInstanceState) {
-        return com.eddyizm.tempus.ui.components.DriftColors.playerInflater(super.onGetLayoutInflater(savedInstanceState));
+        return com.eddyizm.tempus.ui.components.DriftPalette.playerInflater(super.onGetLayoutInflater(savedInstanceState));
     }
 
     private boolean remoteVisible = false;
@@ -92,6 +92,7 @@ public class PlayerBottomSheetFragment extends Fragment {
             if (bind == null) return kotlin.Unit.INSTANCE;
             com.eddyizm.tempus.helper.DriftColors.paintCard(bind.playerHeaderLayout.playerHeaderCard, color);
             com.eddyizm.tempus.helper.DriftColors.paintPlayer(bind.playerBodyLayout.playerBodyRoot, color);
+            com.eddyizm.tempus.helper.DriftColors.paintBackdrop(bind.playerBodyLayout.playerBackdrop);
             return kotlin.Unit.INSTANCE;
         });
         com.eddyizm.tempus.lan.LanRemoteSession.state().observe(getViewLifecycleOwner(), this::renderRemote);
@@ -103,6 +104,10 @@ public class PlayerBottomSheetFragment extends Fragment {
             if (activity.isBottomSheetExpanded()) {
                 bind.playerHeaderLayout.getRoot().setAlpha(0f);
                 bind.playerHeaderLayout.getRoot().setVisibility(View.GONE);
+            } else {
+                // collapsed: the full player stays out of the way until the sheet is dragged (BottomSheetHelper.animate)
+                bind.playerBodyLayout.getRoot().setAlpha(0f);
+                bind.playerBodyLayout.getRoot().setVisibility(View.INVISIBLE);
             }
         }
 
@@ -390,6 +395,15 @@ public class PlayerBottomSheetFragment extends Fragment {
 
     public View getPlayerHeader() {
         return bind != null ? bind.playerHeaderLayout.getRoot() : null;
+    }
+
+    public View getPlayerBody() {
+        return bind != null ? bind.playerBodyLayout.getRoot() : null;
+    }
+
+    /** The glass of the mini player samples what is behind it: redraw it when the sheet moves. */
+    public void invalidateMiniPlayer() {
+        if (bind != null) bind.playerHeaderLayout.playerHeaderCard.invalidate();
     }
 
     private void renderRemote(com.eddyizm.tempus.lan.LanRemoteState state) {

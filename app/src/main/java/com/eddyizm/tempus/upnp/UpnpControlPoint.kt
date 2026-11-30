@@ -179,10 +179,10 @@ open class UpnpControlPoint(
     }
 
     fun transportInfo(device: UpnpDevice): Map<String, String> =
-        soap(requireAvTransport(device), UpnpDevice.AV_TRANSPORT, "GetTransportInfo", listOf("InstanceID" to "0"))
+        soap(requireAvTransport(device), UpnpDevice.AV_TRANSPORT, "GetTransportInfo", listOf("InstanceID" to "0"), statusClient)
 
     fun positionInfo(device: UpnpDevice): Map<String, String> =
-        soap(requireAvTransport(device), UpnpDevice.AV_TRANSPORT, "GetPositionInfo", listOf("InstanceID" to "0"))
+        soap(requireAvTransport(device), UpnpDevice.AV_TRANSPORT, "GetPositionInfo", listOf("InstanceID" to "0"), statusClient)
 
     /** The Master volume, or null when the renderer has no RenderingControl or answers nothing usable. */
     fun volume(device: UpnpDevice): Int? {
@@ -279,7 +279,8 @@ open class UpnpControlPoint(
         controlUrl: String,
         serviceType: String,
         action: String,
-        args: List<Pair<String, String>>
+        args: List<Pair<String, String>>,
+        client: OkHttpClient = http
     ): Map<String, String> {
         val body = args.joinToString("") { (name, value) -> "<$name>${escape(value)}</$name>" }
         val envelope = ENVELOPE.format(action, serviceType, body, action)
@@ -290,7 +291,7 @@ open class UpnpControlPoint(
             .post(envelope.toRequestBody(SOAP_MEDIA_TYPE))
             .build()
 
-        http.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw errorFrom(text, response.code)
             return parseSoapResponse(text, action)
@@ -301,6 +302,14 @@ open class UpnpControlPoint(
         val fields = parseSoapResponse(xml, "")
         val code = fields["errorCode"]?.toIntOrNull() ?: httpCode
         return UpnpException(code, fields["errorDescription"].orEmpty())
+    }
+
+    // The state reads the player polls every two seconds. A renderer answers them at once or not at all, and the
+    // 60s of the default client let a renderer that vanished hold the player's only worker for a minute per read.
+    private val statusClient: OkHttpClient by lazy {
+        http.newBuilder()
+            .readTimeout(STATUS_READ_TIMEOUT_S, TimeUnit.SECONDS)
+            .build()
     }
 
     // Short, since a device that connects and then sends nothing held a whole round.
@@ -344,6 +353,8 @@ open class UpnpControlPoint(
         private const val MAX_DESCRIPTION_FETCHES = 8
 
         private const val SUBSCRIBE_SECONDS = 300L
+
+        private const val STATUS_READ_TIMEOUT_S = 5L
 
         /** Cap on a description body, which any device on the network can make as large as it likes. */
         private const val MAX_DESCRIPTION_BYTES = 1L * 1024 * 1024

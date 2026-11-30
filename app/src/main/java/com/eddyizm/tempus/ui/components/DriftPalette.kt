@@ -10,7 +10,7 @@ import com.eddyizm.tempus.util.Preferences
  * [dark] is set by MainActivity.onCreate (the activity is recreated when the
  * system night mode changes). The accent stays in DriftAccent.
  */
-object DriftColors {
+object DriftPalette {
     @JvmStatic
     var dark: Boolean = true
 

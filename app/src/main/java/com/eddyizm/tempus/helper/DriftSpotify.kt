@@ -115,7 +115,7 @@ object DriftSpotify {
     @JvmStatic val offlineEnabled get() = App.getInstance().preferences.getBoolean(KEY_OFFLINE, true)
 
     @JvmStatic
-    fun catalog(): List<Entry>? = source.catalog()?.also { l -> if (l.isNotEmpty()) runCatching { cacheFile.writeText(com.google.gson.Gson().toJson(l)) } }
+    fun catalog(): List<Entry>? = source.catalog()?.also { l -> if (l.isNotEmpty()) runCatching { cacheFile.writeTextAtomic(com.google.gson.Gson().toJson(l)) } }
     @JvmStatic fun playlist(id: String): Playlist? = source.playlist(id)
     @JvmStatic fun add(url: String): String? = source.add(url)
     @JvmStatic fun downloadMissing(id: String): Bulk? = source.downloadMissing(id)

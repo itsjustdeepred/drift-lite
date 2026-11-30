@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="110" viewBox="0 0 900 110">
+<defs>
+<radialGradient id="glow" cx="12%" cy="50%" r="60%"><stop offset="0" stop-color="#22D3EE" stop-opacity="0.55"/><stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/></radialGradient>
+<linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>
+<linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/></linearGradient>
+</defs>
+<rect width="900" height="110" rx="20" fill="#0b0b0f"/>
+<rect width="900" height="110" rx="20" fill="url(#glow)"/>
+<rect x="24" y="23" width="64" height="64" rx="18" fill="url(#tile)"/>
+<g transform="translate(36 35) scale(1.6667)"><path fill="#fff" d="M9.01 14H2v2h7.01v3L13 15l-3.99-4v3zm5.98-1v-3H22V8h-7.01V5L11 9l3.99 4z"/></g>
+<text x="112" y="68" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="38" font-weight="800" fill="#ffffff" letter-spacing="-0.5">Drift or Drift Lite?</text>
+<rect x="112" y="84" width="260" height="3" rx="1.5" fill="url(#line)"/>
+</svg>

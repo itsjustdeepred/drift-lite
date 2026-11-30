@@ -44,12 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eddyizm.tempus.R
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 
 private val LAcc get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val LHi get() = DriftColors.text
-private val LLo get() = DriftColors.textLo
-private val LCard get() = DriftColors.card
+private val LHi get() = DriftPalette.text
+private val LLo get() = DriftPalette.textLo
+private val LCard get() = DriftPalette.card
 
 /** Name a playlist: [taken] marks names already used and disables the confirm button. */
 @Composable
@@ -57,7 +57,7 @@ fun NameDialog(title: String, value: String, onValue: (String) -> Unit, confirm:
                taken: (String) -> Boolean = { false }, onConfirm: () -> Unit) {
     val clash = taken(value)
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = DriftColors.surface,
+        onDismissRequest = onDismiss, containerColor = DriftPalette.surface,
         title = { Text(title, color = LHi) },
         text = {
             Column {
@@ -66,7 +66,7 @@ fun NameDialog(title: String, value: String, onValue: (String) -> Unit, confirm:
                     BasicTextField(value, { onValue(it.take(60)) }, singleLine = true, textStyle = TextStyle(color = LHi, fontSize = 16.sp),
                         cursorBrush = SolidColor(LAcc), modifier = Modifier.fillMaxWidth())
                 }
-                if (clash) Text(stringResource(R.string.lite_name_taken), color = DriftColors.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                if (clash) Text(stringResource(R.string.lite_name_taken), color = DriftPalette.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = { TextButton(onClick = onConfirm, enabled = !clash) { Text(confirm, color = if (clash) LLo else com.eddyizm.tempus.helper.DriftAccent.composeText, fontWeight = FontWeight.Bold) } },

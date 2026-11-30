@@ -4,6 +4,7 @@ import android.util.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -22,16 +23,29 @@ object LiteStreamServer {
     /** Address a renderer on the LAN can fetch for this song, or null without a LAN address. */
     @JvmStatic
     fun urlFor(id: String): String? {
-        val ip = lanAddress() ?: return null
-        val port = ensureStarted() ?: return null
-        return "http://$ip:$port/t/${id.removePrefix(LiteTracks.PREFIX)}?format=m4a"
+        val addr = lanAddress() ?: return null
+        val port = ensureStarted(addr) ?: return null
+        return "http://${addr.hostAddress}:$port/t/${id.removePrefix(LiteTracks.PREFIX)}?format=m4a"
     }
 
+    /** Stops listening (speaker session over, app closing). The next [urlFor] starts it again on a new port. */
+    @JvmStatic
     @Synchronized
-    private fun ensureStarted(): Int? {
-        socket?.takeIf { !it.isClosed }?.let { return it.localPort }
+    fun stop() {
+        socket?.let { s -> runCatching { s.close() } }
+        socket = null
+    }
+
+    /** Listens on the LAN address only (not on mobile data or VPN interfaces); every interface if that bind fails. */
+    @Synchronized
+    private fun ensureStarted(addr: InetAddress): Int? {
+        socket?.takeIf { !it.isClosed }?.let { s ->
+            // still good if it listens everywhere or on the current address; after a network change it is rebound
+            if (s.inetAddress.isAnyLocalAddress || s.inetAddress == addr) return s.localPort
+            runCatching { s.close() }
+        }
         return try {
-            val s = ServerSocket(0)
+            val s = runCatching { ServerSocket(0, 50, addr) }.getOrElse { Log.w(TAG, "bind $addr", it); ServerSocket(0) }
             socket = s
             Thread({ acceptLoop(s) }, "lite-stream").apply { isDaemon = true }.start()
             s.localPort
@@ -39,8 +53,16 @@ object LiteStreamServer {
     }
 
     private fun acceptLoop(s: ServerSocket) {
+        var failures = 0
         while (!s.isClosed) {
-            val c = runCatching { s.accept() }.getOrNull() ?: continue
+            val c = try { s.accept() } catch (e: Exception) {
+                if (s.isClosed) break
+                // a lasting error must not spin: back off, then give up (the next urlFor() opens a new socket)
+                if (++failures >= 5) { Log.w(TAG, "accept: giving up", e); runCatching { s.close() }; break }
+                if (runCatching { Thread.sleep(200L * failures) }.isFailure) break
+                continue
+            }
+            failures = 0
             pool.execute { runCatching { handle(c) }.onFailure { Log.w(TAG, "request", it) }; runCatching { c.close() } }
         }
     }
@@ -76,9 +98,9 @@ object LiteStreamServer {
     }
 
     /** IPv4 address of the phone on Wi-Fi/Ethernet (site-local). */
-    private fun lanAddress(): String? = runCatching {
+    private fun lanAddress(): Inet4Address? = runCatching {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
-            .firstOrNull { it.isSiteLocalAddress }?.hostAddress
+            .firstOrNull { it.isSiteLocalAddress }
     }.getOrNull()
 }

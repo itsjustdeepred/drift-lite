@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift Lite: strings added with the review fixes (English default; Italian in values-it) -->
+<resources>
+    <string name="fixl_playlist">Playlist</string>
+    <string name="fixl_move_up">Move up</string>
+    <string name="fixl_move_down">Move down</string>
+    <string name="fixl_remove">Remove</string>
+    <string name="fixl_artists_load_failed">Can\'t load the artists: check your connection and try again</string>
+    <string name="fixl_recent_searches">Recent searches</string>
+    <string name="fixl_browse">Browse</string>
+    <string name="fixl_downloads_channel">Offline downloads</string>
+    <string name="fixl_downloads_title">Saving songs offline</string>
+    <plurals name="fixl_downloads_left">
+        <item quantity="one">%d song left</item>
+        <item quantity="other">%d songs left</item>
+    </plurals>
+    <string name="fixl_empty_playlist_hint">Search for a song and add it from its ⋮ menu.</string>
+    <string name="fixl_find_songs">Find songs</string>
+</resources>

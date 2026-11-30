@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.components
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -69,9 +69,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val SAcc get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val SHi get() = DriftColors.text
-private val SLo get() = DriftColors.textLo
-private val SCard get() = DriftColors.card
+private val SHi get() = DriftPalette.text
+private val SLo get() = DriftPalette.textLo
+private val SCard get() = DriftPalette.card
 
 /** A playlist, album or chart tile: cover (or a playlist icon), name and a short line under it. */
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
@@ -84,7 +84,7 @@ fun SpotifyCard(e: DriftSpotify.Entry, modifier: Modifier = Modifier.width(150.d
                 modifier = Modifier.align(Alignment.Center).size(44.dp))
             // Drift: "new tracks" dot on followed playlists
             if (hasNew) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(14.dp).clip(CircleShape)
-                .background(DriftColors.bg).padding(2.dp).clip(CircleShape).background(SAcc))
+                .background(DriftPalette.bg).padding(2.dp).clip(CircleShape).background(SAcc))
         }
         Text(e.name, color = SHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp))

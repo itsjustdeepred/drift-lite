@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eddyizm.tempus.R
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 
 /** Settings: "Your music", the taste picked at first launch, Home sections and Last.fm, as one card. */
 @Composable
@@ -51,16 +51,16 @@ fun LiteMusicCard() {
         }
         Text(stringResource(R.string.lite_your_music), color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp))
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DriftColors.surface)) {
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DriftPalette.surface)) {
             rows.forEachIndexed { i, (icon, texts, action) ->
-                if (i > 0) Box(Modifier.padding(start = 58.dp).fillMaxWidth().height(1.dp).background(DriftColors.divider))
+                if (i > 0) Box(Modifier.padding(start = 58.dp).fillMaxWidth().height(1.dp).background(DriftPalette.divider))
                 Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(icon), null, colorFilter = ColorFilter.tint(DriftColors.text), modifier = Modifier.size(24.dp))
+                    Image(painterResource(icon), null, colorFilter = ColorFilter.tint(DriftPalette.text), modifier = Modifier.size(24.dp))
                     Column(Modifier.padding(start = 18.dp).weight(1f)) {
-                        Text(texts.first, color = DriftColors.text, fontSize = 16.sp)
-                        Text(texts.second, color = DriftColors.textLo, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
+                        Text(texts.first, color = DriftPalette.text, fontSize = 16.sp)
+                        Text(texts.second, color = DriftPalette.textLo, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
                     }
-                    Image(painterResource(R.drawable.ds_chevron), null, colorFilter = ColorFilter.tint(DriftColors.textLo), modifier = Modifier.size(20.dp))
+                    Image(painterResource(R.drawable.ds_chevron), null, colorFilter = ColorFilter.tint(DriftPalette.textLo), modifier = Modifier.size(20.dp))
                 }
             }
         }

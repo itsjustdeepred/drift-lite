@@ -2,12 +2,15 @@ package com.eddyizm.tempus.lite
 
 import com.eddyizm.tempus.helper.SearchSuggest
 import com.eddyizm.tempus.ui.components.SearchSuggestionRow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.onFocusChanged
 import com.eddyizm.tempus.ui.components.SpotifyCard
 
 import com.eddyizm.tempus.ui.components.NameDialog
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.content.ComponentName
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -89,11 +92,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal val LBg get() = DriftColors.bg
+internal val LBg get() = DriftPalette.bg
 internal val LAcc get() = com.eddyizm.tempus.helper.DriftAccent.compose
-internal val LHi get() = DriftColors.text
-internal val LLo get() = DriftColors.textLo
-internal val LCard get() = DriftColors.card
+internal val LHi get() = DriftPalette.text
+internal val LLo get() = DriftPalette.textLo
+internal val LCard get() = DriftPalette.card
 /** "Liked" cover: the accent fading into deep violet, with a drawn heart on top. */
 internal val LikedBrush get() = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3B1E8F), LAcc))
 
@@ -146,10 +149,13 @@ abstract class LiteFragment : Fragment() {
     val actions get() = TrackActions(
         playNext = { enqueue(listOf(it), true) },
         addToQueue = { enqueue(listOf(it), false) },
-        openArtist = { name -> Thread {
-            val hit = LiteCatalog.artistRefByName(name) ?: return@Thread
-            activity?.runOnUiThread { if (isAdded) open(hit.first, hit.second.name, hit.second.picture) }
-        }.start() },
+        openArtist = { name -> com.eddyizm.tempus.helper.DriftIo.run {
+            val hit = runCatching { LiteCatalog.artistRefByName(name) }.getOrNull()
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                if (hit == null) toast(getString(R.string.lite_artist_not_found)) else open(hit.first, hit.second.name, hit.second.picture)
+            }
+        } },
     )
 
     fun openPlaylist(id: String) {
@@ -173,13 +179,16 @@ class LiteSearchFragment : LiteFragment() {
         var artists by remember { mutableStateOf<List<LiteCatalog.ArtistHit>>(emptyList()) }
         var albums by remember { mutableStateOf<List<LiteCatalog.AlbumHit>>(emptyList()) }
         LaunchedEffect(q) {
-            if (q.isBlank()) { songs = emptyList(); artists = emptyList(); albums = emptyList(); return@LaunchedEffect }
+            if (q.isBlank()) { songs = emptyList(); artists = emptyList(); albums = emptyList(); loading = false; return@LaunchedEffect }
             delay(450)
             loading = true
-            withContext(Dispatchers.IO) {
-                launch { artists = LiteCatalog.searchArtists(q, 8) }
-                launch { albums = LiteCatalog.searchAlbums(q, 10) }
-                launch { songs = LiteCatalog.searchTracks(q) }
+            val query = q
+            // each result is assigned back on the main thread after its call: a search replaced by a newer one is
+            // cancelled at that point and can no longer overwrite the newer results
+            kotlinx.coroutines.coroutineScope {
+                launch { val r = withContext(Dispatchers.IO) { LiteCatalog.searchArtists(query, 8) }; artists = r }
+                launch { val r = withContext(Dispatchers.IO) { LiteCatalog.searchAlbums(query, 10) }; albums = r }
+                launch { val r = withContext(Dispatchers.IO) { LiteCatalog.searchTracks(query) }; songs = r }
             }
             loading = false
         }
@@ -200,20 +209,28 @@ class LiteSearchFragment : LiteFragment() {
             suggestions = SearchSuggest.merge(recent, local, withContext(Dispatchers.IO) { SearchSuggest.online(t) }, typed = t)
         }
         fun used(x: String = q) = SearchSuggest.remember(x)
-        LazyColumn(Modifier.fillMaxSize().background(LBg).imePadding(), contentPadding = PaddingValues(bottom = 180.dp)) {
+        // genres, moods and charts already cached by Home, shown while nothing is typed
+        var browse by remember { mutableStateOf<List<DriftSpotify.Entry>>(emptyList()) }
+        LaunchedEffect(Unit) {
+            val groups = listOf(DriftSpotify.G_GENRES, DriftSpotify.G_MOODS, DriftSpotify.G_CHARTS, DriftSpotify.G_DECADES)
+            browse = withContext(Dispatchers.IO) { DriftSpotify.cachedCatalog().orEmpty() }
+                .filter { it.group in groups }.sortedBy { groups.indexOf(it.group) }.distinctBy { it.id }.take(24)
+        }
+        LazyColumn(Modifier.fillMaxSize().background(LBg).imePadding(), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Text(stringResource(R.string.lite_search), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.statusBarsPadding().padding(16.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(10.dp)).background(if (DriftColors.dark) Color.White else DriftColors.cardHi).padding(start = 16.dp, end = 4.dp),
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(10.dp)).background(DriftPalette.cardHi).border(1.dp, DriftPalette.border, RoundedCornerShape(10.dp)).padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                        if (q.isEmpty()) Text(stringResource(R.string.lite_search_hint), color = Color(0xFF55555F), fontSize = 16.sp)
-                        BasicTextField(tfv, { tfv = it; if (it.text != q) q = it.text }, singleLine = true, textStyle = TextStyle(color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                        if (q.isEmpty()) Text(stringResource(R.string.lite_search_hint), color = LLo, fontSize = 16.sp)
+                        BasicTextField(tfv, { tfv = it; if (it.text != q) q = it.text }, singleLine = true, textStyle = TextStyle(color = LHi, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { used(); focus.clearFocus() }),
-                            cursorBrush = SolidColor(Color.Black), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
+                            cursorBrush = SolidColor(LAcc), modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
                     }
-                    if (q.isNotEmpty()) Text("✕", color = Color(0xFF121212), fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { q = "" }.padding(horizontal = 10.dp, vertical = 6.dp))
-                    RecognizeButton(tint = Color(0xFF121212), size = 40)
+                    if (q.isNotEmpty()) GlyphButton("✕", stringResource(R.string.lite_clear), { q = "" }, color = LHi, fontSize = 18.sp,
+                        padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp))
+                    RecognizeButton(tint = LHi, size = 40)
                 }
             }
             if (focused && suggestions.isNotEmpty()) {
@@ -225,7 +242,34 @@ class LiteSearchFragment : LiteFragment() {
                         onForget = { SearchSuggest.forget(it.query); historyTick++ })
                 }
             }
-            if (loading && songs.isEmpty() && artists.isEmpty()) item { com.eddyizm.tempus.ui.components.DriftLoader(Modifier.fillMaxWidth().height(360.dp)) }
+            // nothing typed yet: recent searches to repeat and the catalog to browse
+            if (q.isBlank() && !focused) {
+                val recent = SearchSuggest.recentFor("", 8)
+                if (recent.isNotEmpty()) item(key = "recent") {
+                    Section(stringResource(R.string.fixl_recent_searches))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recent, key = { it.key }) { r ->
+                            Text(r.label, color = LHi, fontSize = 14.sp, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(50)).background(DriftPalette.glass)
+                                .border(1.dp, DriftPalette.border, RoundedCornerShape(50)).clickable { q = r.query; used(r.query) }.padding(horizontal = 16.dp, vertical = 10.dp))
+                        }
+                    }
+                }
+                if (browse.isNotEmpty()) item(key = "browse") { Section(stringResource(R.string.fixl_browse)) }
+                items(browse.chunked(2), key = { "browse:" + it.first().id }) { pair ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { e ->
+                            Box(Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(LCard).clickable { open(e.id, e.name, e.cover) }) {
+                                if (e.cover != null) GlideImage(e.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+                                Text(e.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            if (loading && songs.isEmpty() && artists.isEmpty()) item { com.eddyizm.tempus.ui.components.DriftSkeletonList(modifier = Modifier.padding(top = 12.dp)) }
             if (artists.isNotEmpty()) item {
                 Section(stringResource(R.string.lite_artists))
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -248,11 +292,12 @@ class LiteSearchFragment : LiteFragment() {
                 }
             }
             if (songs.isNotEmpty()) item { Section(stringResource(R.string.lite_songs)) }
-            itemsIndexed(songs) { i, s ->
-                var menu by remember { mutableStateOf(false) }
-                val rid = remember(s) { LiteTracks.register(s.title, s.artist, s.duration, s.cover) }
-                if (menu) LiteTrackMenu(rid, actions, { menu = false })
-                TrackRow(s.title, s.artist, s.cover, s.duration, onMenu = { menu = true }) {
+            // the same song can come back twice from the catalog: the position keeps the keys unique
+            itemsIndexed(songs, key = { i, s -> "song:$i:${s.artist}|${s.title}" }) { i, s ->
+                // a row enters the song index only when it is used (menu or play), not while it is drawn
+                var menu by remember { mutableStateOf<String?>(null) }
+                menu?.let { rid -> LiteTrackMenu(rid, actions, { menu = null }) }
+                TrackRow(s.title, s.artist, s.cover, s.duration, onMenu = { menu = LiteTracks.register(s.title, s.artist, s.duration, s.cover) }) {
                     used()
                     val ids = songs.map { LiteTracks.register(it.title, it.artist, it.duration, it.cover) }
                     play(ids, i)
@@ -305,7 +350,7 @@ class LiteLibraryFragment : LiteFragment() {
                 saved = LiteTracks.downloaded()
             }
         }
-        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = 180.dp)) {
+        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Row(Modifier.statusBarsPadding().padding(start = 16.dp, top = 12.dp, end = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.lite_library), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -321,7 +366,7 @@ class LiteLibraryFragment : LiteFragment() {
                 if (liked.isEmpty()) Hint(stringResource(R.string.lite_no_tracks))
             }
             val likedShown = if (showAllLiked) liked else liked.take(5)
-            itemsIndexed(likedShown) { i, t ->
+            itemsIndexed(likedShown, key = { _, t -> "liked:" + t.id }) { i, t ->
                 var menu by remember { mutableStateOf(false) }
                 if (menu) LiteTrackMenu(t.id, actions, { menu = false })
                 TrackRow(t.title, t.artist, t.cover, t.duration, offline = LiteTracks.isDownloaded(t.id), onMenu = { menu = true }) { play(liked.map { it.id }, i) }
@@ -369,7 +414,7 @@ class LiteLibraryFragment : LiteFragment() {
 
 @Composable
 internal fun Section(title: String) {
-    Text(title, color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp))
+    Text(title, color = LHi, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp))
 }
 
 @Composable
@@ -407,7 +452,8 @@ internal fun TrackRow(title: String, artist: String, cover: String?, duration: I
         }
         if (offline) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.drift_ic_downloaded), stringResource(R.string.lite_on_phone), Modifier.padding(start = 8.dp).size(16.dp))
         trailing?.invoke()
-        if (onMenu != null) Text("⋮", color = LLo, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(horizontal = 12.dp, vertical = 4.dp))
+        if (onMenu != null) GlyphButton("⋮", stringResource(R.string.content_description_more_options), onMenu, color = LLo, fontSize = 22.sp,
+            padding = PaddingValues(horizontal = 12.dp, vertical = 4.dp))
     }
 }
 
@@ -477,10 +523,24 @@ fun LiteOnboarding(onLanguage: (String) -> Unit, onDone: () -> Unit) {
                 }
             }
             else -> {
-                LaunchedEffect(Unit) { suggestions = withContext(Dispatchers.IO) { LiteCatalog.genreArtists(LiteApp.genres.ifEmpty { listOf(132) }) } }
-                LaunchedEffect(q) {
-                    if (q.isBlank()) { found = emptyList(); return@LaunchedEffect }
-                    delay(400); found = withContext(Dispatchers.IO) { LiteCatalog.searchArtists(q, 9) }
+                // loading, empty and failed are told apart: offline or no hits must not spin forever
+                var retry by remember { mutableIntStateOf(0) }
+                var loadingSuggestions by remember { mutableStateOf(true) }
+                var searching by remember { mutableStateOf(false) }
+                LaunchedEffect(retry) {
+                    loadingSuggestions = true
+                    val r = withContext(Dispatchers.IO) { LiteCatalog.genreArtists(LiteApp.genres.ifEmpty { listOf(132) }) }
+                    suggestions = r
+                    loadingSuggestions = false
+                }
+                LaunchedEffect(q, retry) {
+                    if (q.isBlank()) { found = emptyList(); searching = false; return@LaunchedEffect }
+                    searching = true
+                    delay(400)
+                    val query = q
+                    val r = withContext(Dispatchers.IO) { LiteCatalog.searchArtists(query, 9) }
+                    found = r
+                    searching = false
                 }
                 Title(stringResource(R.string.lite_favorite_artists), "")
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LCard).padding(14.dp)) {
@@ -491,7 +551,16 @@ fun LiteOnboarding(onLanguage: (String) -> Unit, onDone: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 val shown = if (q.isBlank()) suggestions else found
                 LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { com.eddyizm.tempus.ui.components.DriftLoader(Modifier.fillMaxWidth().height(360.dp)) }
+                    if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        if (if (q.isBlank()) loadingSuggestions else searching) com.eddyizm.tempus.ui.components.DriftLoader(Modifier.fillMaxWidth().height(360.dp))
+                        else Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            // suggestions always exist, so none means the request failed; a search may simply have no hits
+                            Text(stringResource(if (q.isBlank()) R.string.fixl_artists_load_failed else R.string.lite_no_results),
+                                color = LLo, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.height(14.dp))
+                            Pill(stringResource(R.string.lite_retry)) { retry++ }
+                        }
+                    }
                     items(shown.size) { i ->
                         val a = shown[i]
                         ArtistCircle(a.name, a.picture, a.id in picked) {
@@ -558,9 +627,11 @@ class LitePlaylistsFragment : LiteFragment() {
             canMove = { k -> list.any { it.id == k } },
             onMove = { a, b ->
                 val from = list.indexOfFirst { it.id == a }; val to = list.indexOfFirst { it.id == b }
-                if (from >= 0 && to >= 0) { LitePlaylists.movePlaylist(from, to); list = LitePlaylists.all() }
-            })
-        LazyColumn(Modifier.fillMaxSize().background(LBg), state = listState, contentPadding = PaddingValues(bottom = 180.dp)) {
+                // each step only reorders in memory; the file is written once, when the drag ends
+                if (from >= 0 && to >= 0) { LitePlaylists.movePlaylist(from, to, persist = false); list = LitePlaylists.all() }
+            },
+            onDone = { LitePlaylists.commitAsync() })
+        LazyColumn(Modifier.fillMaxSize().background(LBg), state = listState, contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Row(Modifier.statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.lite_playlists), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -611,9 +682,9 @@ internal fun PlaylistRow(name: String, sub: String, cover: String?, heart: Boole
 @Composable
 internal fun Arrows(canUp: Boolean, canDown: Boolean, up: () -> Unit, down: () -> Unit, remove: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("↑", color = if (canUp) LHi else DriftColors.textDisabled, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(enabled = canUp, onClick = up).padding(10.dp))
-        Text("↓", color = if (canDown) LHi else DriftColors.textDisabled, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable(enabled = canDown, onClick = down).padding(10.dp))
-        if (remove != null) Text("✕", color = DriftColors.error, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = remove).padding(10.dp))
+        GlyphButton("↑", stringResource(R.string.fixl_move_up), up, color = if (canUp) LHi else DriftPalette.textDisabled, fontSize = 22.sp, enabled = canUp, padding = PaddingValues(10.dp))
+        GlyphButton("↓", stringResource(R.string.fixl_move_down), down, color = if (canDown) LHi else DriftPalette.textDisabled, fontSize = 22.sp, enabled = canDown, padding = PaddingValues(10.dp))
+        if (remove != null) GlyphButton("✕", stringResource(R.string.fixl_remove), remove, color = DriftPalette.error, fontSize = 18.sp, padding = PaddingValues(10.dp))
     }
 }
 
@@ -640,10 +711,10 @@ class LitePlaylistPageFragment : LiteFragment() {
         fun reload() { if (isLiked) liked = LiteTracks.liked().map { it.id } else p = LitePlaylists.get(pid) }
 
         if (renaming) NameDialog(stringResource(R.string.lite_rename), name, { name = it }, stringResource(R.string.lite_save), { renaming = false }, taken = { LitePlaylists.nameTaken(it, pid) }) { LitePlaylists.rename(pid, name); renaming = false; reload() }
-        if (confirmDelete) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = DriftColors.surface,
+        if (confirmDelete) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = DriftPalette.surface,
             title = { Text(stringResource(R.string.lite_delete_confirm, title), color = LHi) }, text = { Text("", color = LLo) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { LitePlaylists.delete(pid); confirmDelete = false
-                NavHostFragment.findNavController(this).navigateUp() }) { Text(stringResource(R.string.lite_delete), color = DriftColors.error) } },
+                NavHostFragment.findNavController(this).navigateUp() }) { Text(stringResource(R.string.lite_delete), color = DriftPalette.error) } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.lite_cancel), color = LLo) } })
 
         val missing = ids.count { !LiteTracks.isDownloaded(it) }
@@ -654,28 +725,49 @@ class LitePlaylistPageFragment : LiteFragment() {
             onMove = { a, b ->
                 val t = p?.tracks ?: return@rememberReorderState
                 val from = t.indexOf(a); val to = t.indexOf(b)
-                if (from >= 0 && to >= 0) { LitePlaylists.moveTrack(pid, from, to); reload() }
-            })
-        LazyColumn(Modifier.fillMaxSize().background(LBg), state = listState, contentPadding = PaddingValues(bottom = 180.dp)) {
+                // each step only reorders in memory; the file is written once, when the drag ends
+                if (from >= 0 && to >= 0) { LitePlaylists.moveTrack(pid, from, to, persist = false); reload() }
+            },
+            onDone = { LitePlaylists.commitAsync() })
+        LazyColumn(Modifier.fillMaxSize().background(LBg), state = listState, contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Column(Modifier.statusBarsPadding().padding(16.dp)) {
-                    Text("←", color = LHi, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { NavHostFragment.findNavController(this@LitePlaylistPageFragment).navigateUp() }.padding(8.dp))
+                    GlyphButton("←", stringResource(R.string.lite_back), { NavHostFragment.findNavController(this@LitePlaylistPageFragment).navigateUp() }, fontSize = 26.sp)
                     Text(title, color = LHi, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
                     Text(pluralStringResource(R.plurals.lite_tracks, ids.size, ids.size), color = LLo, fontSize = 13.sp)
-                    FlowRowButtons {
-                        Pill(stringResource(R.string.lite_play_button), filled = true, enabled = ids.isNotEmpty()) { play(ids, 0) }
-                        Pill(stringResource(R.string.lite_shuffle), enabled = ids.isNotEmpty()) { play(ids.shuffled(), 0) }
-                        if (missing > 0) Pill(stringResource(R.string.lite_save_offline, missing)) {
+                    // one primary action (Play), quiet icon buttons for the rest, rename and delete under the menu
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (missing > 0) RoundAction(R.drawable.ic_download, stringResource(R.string.lite_save_offline, missing)) {
                             val n = LiteDownloads.enqueue(ids)
                             toast(getString(if (n > 0) R.string.lite_download_started else R.string.lite_already_downloading))
                         }
-                        if (!isLiked) Pill(stringResource(if (editing) R.string.lite_done else R.string.lite_edit), enabled = ids.isNotEmpty() || editing) { editing = !editing }
-                        if (!isLiked) Pill(stringResource(R.string.lite_rename)) { name = title; renaming = true }
-                        if (!isLiked) Pill(stringResource(R.string.lite_delete)) { confirmDelete = true }
+                        if (!isLiked) RoundAction(if (editing) R.drawable.ic_close else R.drawable.ic_playlist, stringResource(if (editing) R.string.lite_done else R.string.lite_edit),
+                            active = editing, enabled = ids.isNotEmpty() || editing) { editing = !editing }
+                        if (!isLiked) Box {
+                            var more by remember { mutableStateOf(false) }
+                            RoundAction(R.drawable.ic_more_vert, stringResource(R.string.content_description_more_options)) { more = true }
+                            androidx.compose.material3.DropdownMenu(more, { more = false }, containerColor = DriftPalette.surface) {
+                                androidx.compose.material3.DropdownMenuItem({ Text(stringResource(R.string.lite_rename), color = LHi) }, { more = false; name = title; renaming = true })
+                                androidx.compose.material3.DropdownMenuItem({ Text(stringResource(R.string.lite_delete), color = DriftPalette.error) }, { more = false; confirmDelete = true })
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        RoundAction(R.drawable.ic_shuffle, stringResource(R.string.lite_shuffle), enabled = ids.isNotEmpty()) { play(ids.shuffled(), 0) }
+                        RoundAction(R.drawable.ic_play, stringResource(R.string.lite_play_button), primary = true, enabled = ids.isNotEmpty()) { play(ids, 0) }
                     }
                 }
             }
-            if (ids.isEmpty()) item { Hint(stringResource(R.string.lite_no_tracks)) }
+            if (ids.isEmpty()) item {
+                // an empty playlist says where songs come from, instead of a bare "No songs"
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.lite_no_tracks), color = LHi, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.fixl_empty_playlist_hint), color = LLo, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                    Pill(stringResource(R.string.fixl_find_songs), filled = true) {
+                        runCatching { NavHostFragment.findNavController(this@LitePlaylistPageFragment).navigate(R.id.searchFragment) }
+                    }
+                }
+            }
             itemsIndexed(ids, key = { _, id -> id }) { i, id ->
                 val t = LiteTracks.get(id) ?: return@itemsIndexed
                 var menu by remember { mutableStateOf(false) }
@@ -685,7 +777,7 @@ class LitePlaylistPageFragment : LiteFragment() {
                 TrackRow(t.title, t.artist, t.cover, t.duration, offline = LiteTracks.isDownloaded(id),
                     onMenu = if (editing) null else ({ menu = true }),
                     trailing = if (!editing) null else ({
-                        Text("✕", color = LLo, fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { LitePlaylists.removeAt(pid, i); reload() }.padding(12.dp))
+                        GlyphButton("✕", removeLabel, { LitePlaylists.removeAt(pid, i); reload() }, color = LLo, fontSize = 20.sp, padding = PaddingValues(12.dp))
                     }),
                     modifier = if (isLiked) Modifier else Modifier.reorderable(reorder, id)) { if (!editing) play(ids, i) }
             }
@@ -699,11 +791,29 @@ private fun FlowRowButtons(content: @Composable () -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
+/** Round icon button of a page header: a quiet glass disc, or the accent-filled primary action. */
+@Composable
+internal fun RoundAction(icon: Int, description: String, primary: Boolean = false, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val size = if (primary) 56.dp else 44.dp
+    val fill = when { primary -> if (enabled) LAcc else DriftPalette.cardHi; else -> DriftPalette.glass }
+    val tint = when {
+        primary -> if (enabled) Color(com.eddyizm.tempus.helper.DriftAccent.onAccent()) else LLo
+        !enabled -> DriftPalette.textDisabled
+        active -> com.eddyizm.tempus.helper.DriftAccent.composeText
+        else -> LHi
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(fill).then(if (primary) Modifier else Modifier.border(1.dp, DriftPalette.border, CircleShape))
+        .clickable(enabled = enabled, onClickLabel = description, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(if (primary) 28.dp else 22.dp))
+    }
+}
+
 @Composable
 internal fun Pill(text: String, filled: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     val accentText = com.eddyizm.tempus.helper.DriftAccent.composeText
-    Box(Modifier.clip(shape).then(if (filled) Modifier.background(if (enabled) LAcc else DriftColors.cardHi) else Modifier.border(1.dp, if (enabled) accentText else LLo, shape))
+    Box(Modifier.clip(shape).then(if (filled) Modifier.background(if (enabled) LAcc else DriftPalette.cardHi) else Modifier.border(1.dp, if (enabled) accentText else LLo, shape))
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(text, color = if (filled) (if (enabled) Color(com.eddyizm.tempus.helper.DriftAccent.onAccent()) else LHi) else (if (enabled) accentText else LLo), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
@@ -714,14 +824,16 @@ internal fun Pill(text: String, filled: Boolean = false, enabled: Boolean = true
 class LiteOfflineFragment : LiteFragment() {
     @Composable
     override fun Screen() {
-        var saved by remember { mutableStateOf(LiteTracks.downloaded()) }
+        // read off the main thread (the first read loads the song index); null = not read yet
+        var savedOrNull by remember { mutableStateOf<List<LiteTracks.T>?>(null) }
+        val saved = savedOrNull.orEmpty()
         val queue by LiteDownloads.items.collectAsState()
         // a track that just finished shows up right away among the ones on the phone
         val doneCount = queue.count { it.state == LiteDownloads.S.DONE }
-        LaunchedEffect(doneCount) { saved = withContext(Dispatchers.IO) { LiteTracks.downloaded() } }
+        LaunchedEffect(doneCount) { val r = withContext(Dispatchers.IO) { LiteTracks.downloaded() }; savedOrNull = r }
         val pending = queue.filter { it.pending }
         val failed = queue.filter { it.state == LiteDownloads.S.FAILED || it.state == LiteDownloads.S.NOT_FOUND || it.state == LiteDownloads.S.CANCELLED }
-        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = 180.dp)) {
+        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Row(Modifier.statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -735,7 +847,7 @@ class LiteOfflineFragment : LiteFragment() {
                 item {
                     Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { Section(if (pending.isNotEmpty()) stringResource(R.string.lite_in_progress, pending.size) else stringResource(R.string.lite_failed_count, failed.size)) }
-                        if (pending.isNotEmpty()) Text(stringResource(R.string.lite_cancel_all), color = DriftColors.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        if (pending.isNotEmpty()) Text(stringResource(R.string.lite_cancel_all), color = DriftPalette.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable { LiteDownloads.cancelAll() }.padding(10.dp))
                         if (failed.isNotEmpty()) Text(stringResource(R.string.lite_retry), color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable { LiteDownloads.retryFailed() }.padding(10.dp))
@@ -746,10 +858,10 @@ class LiteOfflineFragment : LiteFragment() {
                 items(pending + failed, key = { "q" + it.id }) { q -> DownloadRow(q) }
                 item { Spacer(Modifier.height(8.dp)) }
             }
-            if (saved.isEmpty() && pending.isEmpty()) item { Hint(stringResource(R.string.lite_no_downloads)) }
+            if (savedOrNull != null && saved.isEmpty() && pending.isEmpty()) item { Hint(stringResource(R.string.lite_no_downloads)) }
             itemsIndexed(saved, key = { _, t -> t.id }) { i, t ->
                 var menu by remember { mutableStateOf(false) }
-                if (menu) LiteTrackMenu(t.id, actions, { menu = false; saved = LiteTracks.downloaded() })
+                if (menu) LiteTrackMenu(t.id, actions, { menu = false; savedOrNull = LiteTracks.downloaded() })
                 TrackRow(t.title, t.artist, t.cover, t.duration, offline = true, onMenu = { menu = true }) { play(saved.map { it.id }, i) }
             }
         }
@@ -770,8 +882,8 @@ private fun DownloadRow(q: LiteDownloads.Item) {
                 LiteDownloads.S.QUEUED -> stringResource(R.string.lite_state_queued) to LLo
                 LiteDownloads.S.SEARCHING -> stringResource(R.string.lite_state_searching) to LAcc
                 LiteDownloads.S.DOWNLOADING -> (if (q.progress > 0) stringResource(R.string.lite_state_downloading_pct, q.progress.toInt()) else stringResource(R.string.lite_state_downloading)) to LAcc
-                LiteDownloads.S.NOT_FOUND -> stringResource(R.string.lite_state_not_found) to DriftColors.error
-                LiteDownloads.S.FAILED -> stringResource(R.string.lite_state_failed) to DriftColors.error
+                LiteDownloads.S.NOT_FOUND -> stringResource(R.string.lite_state_not_found) to DriftPalette.error
+                LiteDownloads.S.FAILED -> stringResource(R.string.lite_state_failed) to DriftPalette.error
                 LiteDownloads.S.CANCELLED -> stringResource(R.string.lite_state_cancelled) to LLo
                 LiteDownloads.S.DONE -> stringResource(R.string.lite_state_saved) to LAcc
             }
@@ -779,11 +891,11 @@ private fun DownloadRow(q: LiteDownloads.Item) {
             if (q.pending) {
                 val mod = Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
                 if (q.state == LiteDownloads.S.DOWNLOADING && q.progress > 0)
-                    androidx.compose.material3.LinearProgressIndicator(progress = { q.progress / 100f }, color = LAcc, trackColor = DriftColors.cardHi, gapSize = 0.dp, drawStopIndicator = {}, modifier = mod)
-                else androidx.compose.material3.LinearProgressIndicator(color = LLo, trackColor = DriftColors.cardHi, gapSize = 0.dp, modifier = mod)
+                    androidx.compose.material3.LinearProgressIndicator(progress = { q.progress / 100f }, color = LAcc, trackColor = DriftPalette.cardHi, gapSize = 0.dp, drawStopIndicator = {}, modifier = mod)
+                else androidx.compose.material3.LinearProgressIndicator(color = LLo, trackColor = DriftPalette.cardHi, gapSize = 0.dp, modifier = mod)
             }
         }
-        if (q.pending) Text("✕", color = LLo, fontSize = 18.sp, modifier = Modifier.clip(CircleShape).clickable { LiteDownloads.cancel(q.id) }.padding(12.dp))
+        if (q.pending) GlyphButton("✕", stringResource(R.string.lite_cancel), { LiteDownloads.cancel(q.id) }, color = LLo, fontSize = 18.sp, padding = PaddingValues(12.dp))
     }
 }
 
@@ -803,11 +915,11 @@ fun SettingsButton() {
 private fun DiscoverGrid(list: List<LiteCatalog.ArtistHit>, back: () -> Unit, open: (LiteCatalog.ArtistHit) -> Unit) {
     val followed = remember { androidx.compose.runtime.mutableStateListOf<Long>() }
     val scope = rememberCoroutineScope()
-    LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 180.dp),
+    LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.statusBarsPadding().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("←", color = LHi, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = back).padding(8.dp))
+                GlyphButton("←", stringResource(R.string.lite_back), back, fontSize = 26.sp)
                 Text(stringResource(R.string.lite_discover_artists), color = LHi, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp))
             }
         }

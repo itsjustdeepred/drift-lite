@@ -13,6 +13,7 @@ import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import com.eddyizm.tempus.App
+import com.eddyizm.tempus.R
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -28,6 +29,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
 import com.google.common.util.concurrent.MoreExecutors
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -51,6 +53,12 @@ class UpnpPlayer(
         (context?.getSystemService(Context.POWER_SERVICE) as? PowerManager)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
             ?.apply { setReferenceCounted(false) }
+
+    // Error texts come from the resources; without a context (tests) the English text is used.
+    private val resources = context?.applicationContext?.resources
+
+    private fun text(id: Int, vararg args: Any): String? =
+        resources?.let { res -> runCatching { res.getString(id, *args) }.getOrNull() }
 
     @Volatile private var playlist: List<Entry> = emptyList()
     @Volatile private var index = 0
@@ -195,10 +203,27 @@ class UpnpPlayer(
 
     private fun entry(item: MediaItem) = Entry(nextUid++, item, streamUrl(item))
 
+    private val pollInFlight = AtomicBoolean(false)
+
     private val poll = object : Runnable {
         override fun run() {
             if (released || !polling) return
-            worker.execute { readRemoteState() }
+            // The worker is one thread with an unbounded queue: a tick posted while the previous read still waits
+            // on a renderer that went away would pile up in front of Pause, Next and Seek.
+            if (pollInFlight.compareAndSet(false, true)) {
+                try {
+                    worker.execute {
+                        try {
+                            readRemoteState()
+                        } finally {
+                            pollInFlight.set(false)
+                        }
+                    }
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    pollInFlight.set(false)
+                    return
+                }
+            }
             handler.postDelayed(this, POLL_INTERVAL_MS)
         }
     }
@@ -561,6 +586,8 @@ class UpnpPlayer(
     }
 
     override fun handleRelease(): ListenableFuture<*> {
+        // Drift Lite relays phone streams to the speaker over a local socket: close it with the session
+        runCatching { com.eddyizm.tempus.flavor.FlavorHooks.stopSpeakerServer() }
         released = true
         stopPolling()
         updateWakeLock()
@@ -670,18 +697,20 @@ class UpnpPlayer(
         }
 
     private fun cannotUseTheStream(entry: Entry, cause: Exception?): PlaybackException {
-        val host = entry.url?.toUri()?.host ?: "the music server"
+        val host = entry.url?.toUri()?.host ?: text(R.string.fixm_upnp_music_server) ?: "the music server"
         return PlaybackException(
-            "${device.friendlyName} could not play the track from $host. A renderer fetches the " +
-                "stream from the music server itself, so the server address has to be one the " +
-                "renderer can reach, not a VPN or loopback address only this phone can use.",
+            text(R.string.fixm_upnp_stream_unreachable, device.friendlyName, host)
+                ?: ("${device.friendlyName} could not play the track from $host. A renderer fetches the " +
+                    "stream from the music server itself, so the server address has to be one the " +
+                    "renderer can reach, not a VPN or loopback address only this phone can use."),
             cause,
             PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
         )
     }
 
     private fun refused(cause: UpnpException) = PlaybackException(
-        "${device.friendlyName} refused the track (UPnP error ${cause.code}).",
+        text(R.string.fixm_upnp_refused, device.friendlyName, cause.code)
+            ?: "${device.friendlyName} refused the track (UPnP error ${cause.code}).",
         cause,
         PlaybackException.ERROR_CODE_REMOTE_ERROR
     )
@@ -726,7 +755,7 @@ class UpnpPlayer(
 
     // Remote error, not network failure, or the service reloads every five seconds forever.
     private fun cannotReachRenderer(cause: Exception) = PlaybackException(
-        "Lost contact with ${device.friendlyName}.",
+        text(R.string.fixm_upnp_lost_contact, device.friendlyName) ?: "Lost contact with ${device.friendlyName}.",
         cause,
         PlaybackException.ERROR_CODE_REMOTE_ERROR
     )

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: darkens the blurred cover behind the player so white text stays readable -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#590B0B0F" android:centerColor="#990B0B0F" android:endColor="#E60B0B0F" />
+</shape>

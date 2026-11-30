@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: sub-headers of the settings pages -->
+<resources>
+    <string name="dss_notification">Notifica</string>
+    <string name="dss_play_sync">Tra dispositivi</string>
+    <string name="dss_streaming">Streaming</string>
+    <string name="dss_mobile_data">Dati mobili</string>
+    <string name="dss_aa_tabs">Schede</string>
+    <string name="dss_aa_content">Contenuti</string>
+    <string name="dss_aa_grid">Vista a griglia</string>
+    <string name="dss_aa_shuffle">Shuffle</string>
+    <string name="dss_lib_server">Server</string>
+    <string name="dss_lib_sorting">Ordinamento e playlist</string>
+    <string name="dss_lib_sections">Sezioni</string>
+    <string name="dss_off_download">Download</string>
+    <string name="dss_off_auto">Sempre offline</string>
+    <string name="dss_off_preload">Precaricamento</string>
+    <string name="dss_off_storage">Spazio e cache</string>
+    <string name="dss_look_theme">Tema</string>
+    <string name="dss_look_region">Lingua e paese</string>
+    <string name="dss_look_lists">Elenchi e copertine</string>
+    <string name="dss_look_nav">Navigazione</string>
+    <string name="dss_look_screen">Schermo</string>
+    <string name="dss_adv_backup">Backup</string>
+    <string name="dss_adv_system">Sistema</string>
+    <string name="dss_battery_title">Ottimizzazione batteria</string>
+    <string name="dss_battery_summary">Escludi l\'app, così la musica non si ferma a schermo spento</string>
+    <string name="dss_battery_done">Già esclusa: niente da fare</string>
+    <string name="dss_download_folder_title">Cartella dei download</string>
+    <string name="dss_download_folder_summary">Scegli dove salvare i brani scaricati</string>
+</resources>

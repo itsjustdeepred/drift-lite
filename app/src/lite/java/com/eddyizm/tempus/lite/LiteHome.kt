@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.lite
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.content.Context
 import android.os.Bundle
 import androidx.compose.foundation.background
@@ -151,7 +151,8 @@ private fun PlaylistTile(name: String, sub: String, cover: String?, heart: Boole
 
 @Composable
 private fun HomeTitle(text: String) {
-    Text(text, color = com.eddyizm.tempus.helper.DriftAccent.composeText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp))
+    // titles in the text color: the accent is kept for what can be tapped
+    Text(text, color = LHi, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp))
 }
 
 /** Settings: show or hide each Home section. */
@@ -159,7 +160,7 @@ private fun HomeTitle(text: String) {
 fun LiteHomeSectionsDialog(onDismiss: () -> Unit) {
     var hidden by remember { mutableStateOf(LiteHome.hidden) }
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = DriftColors.surface,
+        onDismissRequest = onDismiss, containerColor = DriftPalette.surface,
         title = { Text(stringResource(R.string.lite_home_sections), color = LHi) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp)) {

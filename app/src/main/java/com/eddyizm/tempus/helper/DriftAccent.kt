@@ -51,7 +51,7 @@ object DriftAccent {
     @JvmStatic
     fun textColor(): Int {
         val c = color
-        if (com.eddyizm.tempus.ui.components.DriftColors.dark || ColorUtils.calculateLuminance(c) < 0.35) return c
+        if (com.eddyizm.tempus.ui.components.DriftPalette.dark || ColorUtils.calculateLuminance(c) < 0.35) return c
         return ColorUtils.blendARGB(c, Color.BLACK, 0.45f)
     }
 

@@ -11,6 +11,11 @@
         android:fullBackupContent="@xml/lite_backup_rules"
         android:dataExtractionRules="@xml/lite_data_extraction_rules"
         tools:replace="android:allowBackup">
+        <!-- Keeps the offline queue running with the screen off (LiteDownloads) -->
+        <service
+            android:name="com.eddyizm.tempus.lite.LiteDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Last.fm sign-in comes back here (driftlite://lastfm?token=...) -->
         <activity
             android:name="com.eddyizm.tempus.lite.LiteLastFmCallbackActivity"

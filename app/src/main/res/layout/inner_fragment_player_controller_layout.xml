@@ -73,8 +73,11 @@
                 android:focusable="true"
                 android:text="Unknown"
                 android:textSize="@dimen/_12sdp"
-                app:chipStrokeWidth="0dp"
-                app:chipBackgroundColor="?attr/colorSecondaryContainer"
+                android:textColor="#FFFFFFFF"
+                app:chipMinHeight="26dp"
+                app:chipStrokeWidth="1dp"
+                app:chipStrokeColor="#29FFFFFF"
+                app:chipBackgroundColor="#1AFFFFFF"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
@@ -402,8 +405,12 @@
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/player_quick_action_view"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/_50sdp"
+        android:layout_width="0dp"
+        android:layout_height="60dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/drift_glass_pill"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -439,8 +446,9 @@
                 android:id="@+id/player_sleep_timer_button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:padding="8dp"
+                android:padding="12dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/drift_player_sleep_timer"
                 app:srcCompat="@drawable/ic_timer"
                 app:tint="?attr/colorPrimary" />
 
@@ -466,6 +474,7 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
             app:srcCompat="@drawable/drift_ic_lyrics"
+            android:contentDescription="@string/drift_lyrics_tooltip"
             android:tooltipText="@string/drift_lyrics_tooltip"
             app:tint="?attr/colorPrimary" />
 
@@ -482,7 +491,8 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
             app:srcCompat="@drawable/ic_queue"
-            app:tint="?attr/colorOnSurface" />
+            android:contentDescription="@string/drift_player_queue"
+            app:tint="?attr/colorPrimary" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

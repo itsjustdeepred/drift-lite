@@ -14,10 +14,9 @@ No account, no subscription, no server.
 [![Donate](https://img.shields.io/badge/donate-ETH-627EEA?logo=ethereum&logoColor=white)](#support)
 [![Stars](https://img.shields.io/github/stars/itsjustdeepred/drift-lite?style=flat&logo=github&color=FFC145&label=stars&cacheSeconds=3600)](../../stargazers)
 
-<img src="docs/screenshots/library.jpg" width="23%" alt="Library"/>&nbsp;
-<img src="docs/screenshots/artist.jpg" width="23%" alt="Artist"/>&nbsp;
-<img src="docs/screenshots/player.jpg" width="23%" alt="Player"/>&nbsp;
-<img src="docs/screenshots/lyrics.jpg" width="23%" alt="Lyrics"/>
+[Why](#why) · [Screenshots](#screenshots) · [Drift or Drift Lite?](#compare) · [How it works](#how-it-works) · [Install](#install) · [Privacy](#privacy) · [FAQ](#faq)
+
+<img src="docs/showcase.webp" width="100%" alt="Drift Lite: search, library, home, player and synced lyrics"/>
 
 </div>
 
@@ -31,12 +30,15 @@ You open it, choose a few genres and artists, and the home page fills up with yo
 playlists for those genres and new releases from the artists you follow.
 
 <table>
-<tr><td align="center" width="33%"><img src="docs/features/play.svg" width="48" alt=""/><br/><b>Play anything</b><br/><sub>Any song, streamed from YouTube Music.</sub></td><td align="center" width="33%"><img src="docs/features/charts.svg" width="48" alt=""/><br/><b>Local charts</b><br/><sub>Your country's Top 50 and Top 100, plus global.</sub></td><td align="center" width="33%"><img src="docs/features/foryou.svg" width="48" alt=""/><br/><b>For you</b><br/><sub>Playlists for the genres you picked.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/discover.svg" width="48" alt=""/><br/><b>Discover</b><br/><sub>Similar artists to the ones you follow.</sub></td><td align="center" width="33%"><img src="docs/features/releases.svg" width="48" alt=""/><br/><b>New releases</b><br/><sub>A notification when a followed artist releases something.</sub></td><td align="center" width="33%"><img src="docs/features/offline.svg" width="48" alt=""/><br/><b>Offline</b><br/><sub>Save songs, albums and playlists. Cancel and retry downloads.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/lyrics.svg" width="48" alt=""/><br/><b>Synced lyrics</b><br/><sub>Line by line, also full screen. Tap a line to jump.</sub></td><td align="center" width="33%"><img src="docs/features/playlists.svg" width="48" alt=""/><br/><b>Your playlists</b><br/><sub>Create, rename, reorder. Liked songs included.</sub></td><td align="center" width="33%"><img src="docs/features/speakers.svg" width="48" alt=""/><br/><b>Network speakers</b><br/><sub>Play on Sonos and DLNA speakers on your Wi-Fi, several Sonos at once.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/auto.svg" width="48" alt=""/><br/><b>Android Auto</b><br/><sub>Home, playlists, Liked and Offline in the car.</sub></td><td align="center" width="33%"><img src="docs/features/backup.svg" width="48" alt=""/><br/><b>Backup</b><br/><sub>To a file or Google Drive, restore in one tap.</sub></td><td align="center" width="33%"><img src="docs/features/private.svg" width="48" alt=""/><br/><b>No account needed</b><br/><sub>Nothing to sign up for. Your data stays on the phone.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/recognize.svg" width="48" alt=""/><br/><b>Recognize songs</b><br/><sub>Hear something you like? Tap the mic, then save it to a playlist.</sub></td><td align="center" width="33%"><img src="docs/features/updates.svg" width="48" alt=""/><br/><b>Updates in the app</b><br/><sub>New versions show up with a short changelog.</sub></td><td align="center" width="33%"><img src="docs/features/languages.svg" width="48" alt=""/><br/><b>Six languages</b><br/><sub>English, Italian, Spanish, French, German, Portuguese.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/lastfm.svg" width="48" alt=""/><br/><b>Recommended for you</b><br/><sub>Connect your free Last.fm account: picks based on your taste show up in For you.</sub></td><td align="center" width="33%"><img src="docs/features/themes.svg" width="48" alt=""/><br/><b>Light, dark, true black</b><br/><sub>Follows your phone. Pick from 18 accent colors.</sub></td><td align="center" width="33%"><img src="docs/features/reorder.svg" width="48" alt=""/><br/><b>Drag to reorder</b><br/><sub>Long-press a playlist or a song and move it.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/play.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Play anything</b><br/><sub>Any song, streamed from YouTube Music.</sub></td><td width="50%" valign="top"><img src="docs/features/charts.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Local charts</b><br/><sub>Your country's Top 50 and Top 100, plus global.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/foryou.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>For you</b><br/><sub>Playlists for the genres you picked.</sub></td><td width="50%" valign="top"><img src="docs/features/discover.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Discover</b><br/><sub>Similar artists to the ones you follow.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/releases.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>New releases</b><br/><sub>A notification when a followed artist releases something.</sub></td><td width="50%" valign="top"><img src="docs/features/offline.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Offline</b><br/><sub>Save songs, albums and playlists. Cancel and retry downloads.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/lyrics.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Synced lyrics</b><br/><sub>Line by line, also full screen. Tap a line to jump.</sub></td><td width="50%" valign="top"><img src="docs/features/playlists.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Your playlists</b><br/><sub>Create, rename, reorder. Liked songs included.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/speakers.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Network speakers</b><br/><sub>Play on Sonos and DLNA speakers on your Wi-Fi, several Sonos at once.</sub></td><td width="50%" valign="top"><img src="docs/features/auto.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Android Auto</b><br/><sub>Home, playlists, Liked and Offline in the car.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/backup.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Backup</b><br/><sub>To a file or Google Drive, restore in one tap.</sub></td><td width="50%" valign="top"><img src="docs/features/private.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>No account needed</b><br/><sub>Nothing to sign up for. Your data stays on the phone.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/recognize.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Recognize songs</b><br/><sub>Hear something you like? Tap the mic, then save it to a playlist.</sub></td><td width="50%" valign="top"><img src="docs/features/updates.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Updates in the app</b><br/><sub>New versions show up with a short changelog.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/languages.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Six languages</b><br/><sub>English, Italian, Spanish, French, German, Portuguese.</sub></td><td width="50%" valign="top"><img src="docs/features/lastfm.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Recommended for you</b><br/><sub>Connect your free Last.fm account: picks based on your taste show up in For you.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/themes.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Light, dark, true black</b><br/><sub>Follows your phone. Pick from 18 accent colors.</sub></td><td width="50%" valign="top"><img src="docs/features/reorder.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Drag to reorder</b><br/><sub>Long-press a playlist or a song and move it.</sub></td></tr>
 </table>
 
 <br/><br/>
@@ -46,19 +48,34 @@ playlists for those genres and new releases from the artists you follow.
 
 <div align="center">
 
-| Library | Artist | Search | Player |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/library.jpg" width="200"/> | <img src="docs/screenshots/artist.jpg" width="200"/> | <img src="docs/screenshots/search.jpg" width="200"/> | <img src="docs/screenshots/player.jpg" width="200"/> |
-| **Lyrics** | **Playlists** | **Offline** | **First run** |
-| <img src="docs/screenshots/lyrics.jpg" width="200"/> | <img src="docs/screenshots/playlists.jpg" width="200"/> | <img src="docs/screenshots/offline.jpg" width="200"/> | <img src="docs/screenshots/onboarding.jpg" width="200"/> |
-| **Recognize a song** | **Save it to a playlist** | **Home** | **Light theme** |
-| <img src="docs/screenshots/recognize.jpg" width="200"/> | <img src="docs/screenshots/recognized.jpg" width="200"/> | <img src="docs/screenshots/home.jpg" width="200"/> | <img src="docs/screenshots/home-light.jpg" width="200"/> |
-| **Recommended for you** | **Your playlist** | **Your colors** | |
-| <img src="docs/screenshots/lastfm.jpg" width="200"/> | <img src="docs/screenshots/playlist.jpg" width="200"/> | <img src="docs/screenshots/colors.jpg" width="200"/> | |
+<img src="docs/gallery-1.webp" width="100%" alt="Home, search and library"/>
+<img src="docs/gallery-2.webp" width="100%" alt="Player, synced lyrics and a playlist"/>
+<img src="docs/gallery-3.webp" width="100%" alt="Artist, charts and a chart page"/>
+<img src="docs/gallery-4.webp" width="100%" alt="Offline, accent colors and the light theme"/>
 
-<sub>The music in the screenshots is from <a href="https://ncs.io">NCS</a> (royalty-free).</sub>
+<sub>Everything in the screenshots is made up for the demo: artists, albums, lyrics and cover art are generated, not taken from any catalog.</sub>
 
 </div>
+
+<br/><br/>
+
+<a name="compare"></a>
+<img src="docs/sections/compare.svg" width="100%" alt="Drift or Drift Lite?"/>
+
+Two apps with the same look, for two different needs.
+
+| | **Drift Lite** | **Drift** |
+|:--|:--|:--|
+| **For** | Everyone | People with a music server |
+| **Music from** | YouTube Music | Your Navidrome / Subsonic library |
+| **Setup** | None | A server, optionally Undertow |
+| **Account** | None | Your server login |
+| **Home** | Charts, genres, new releases | Your mixes, radio, recents |
+| **Missing music** | One search away | Downloaded into your library |
+| **Offline, lyrics, Android Auto, Sonos** | Yes | Yes |
+| **Price** | Free, no ads | Free, no ads |
+
+You are looking at **Drift Lite**. The full version is here: **[Drift](https://github.com/itsjustdeepred/drift)**.
 
 <br/><br/>
 

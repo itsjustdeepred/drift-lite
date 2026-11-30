@@ -13,7 +13,8 @@ import kotlin.math.abs
 object LiteLyrics {
     private const val TAG = "LiteLyrics"
     private val STAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
-    private val tried = java.util.Collections.synchronizedSet(HashSet<String>())
+    private const val TRIED_MAX = 500
+    private val tried = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
     private fun valid(lrc: String?, duration: Int): Boolean {
         if (lrc.isNullOrBlank()) return false
@@ -34,7 +35,13 @@ object LiteLyrics {
     /** Lyrics (LRC if available, plain otherwise) or null. Once per track per session. Blocking. */
     @JvmStatic
     fun fetch(key: String, title: String?, artist: String?, duration: Int): String? {
-        if (title.isNullOrBlank() || artist.isNullOrBlank() || !tried.add(key)) return null
+        if (title.isNullOrBlank() || artist.isNullOrBlank()) return null
+        // bounded: past the cap the oldest answers are forgotten (those songs are simply asked again)
+        synchronized(tried) {
+            if (key in tried) return null
+            if (tried.size >= TRIED_MAX) tried.iterator().let { it.next(); it.remove() }
+            tried.add(key)
+        }
         return try {
             val get = "https://lrclib.net/api/get".toHttpUrl().newBuilder()
                 .addQueryParameter("artist_name", artist).addQueryParameter("track_name", title)
@@ -44,7 +51,11 @@ object LiteLyrics {
                 .addQueryParameter("track_name", title).addQueryParameter("artist_name", artist).build()
             val list = call(search)?.let { JsonParser.parseString(it).asJsonArray }?.map { it.asJsonObject }.orEmpty()
             list.mapNotNull { pick(it, duration) }.maxByOrNull { if (STAMP.containsMatchIn(it)) 1 else 0 }
-        } catch (e: Exception) { Log.w(TAG, "fetch $artist - $title", e); null }
+        } catch (e: Exception) {
+            Log.w(TAG, "fetch $artist - $title", e)
+            tried.remove(key)  // a network error is not "no lyrics": try again next time
+            null
+        }
     }
 
     private fun call(url: okhttp3.HttpUrl): String? =

@@ -5,6 +5,19 @@
     android:layout_height="match_parent"
     android:background="?attr/colorSurface">
 
+    <!-- Drift: the playing cover, blurred, lights the whole player (DriftColors.paintBackdrop) -->
+    <ImageView
+        android:id="@+id/player_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/drift_player_scrim" />
+
     <FrameLayout
         android:id="@+id/player_controller_container"
         android:layout_width="match_parent"

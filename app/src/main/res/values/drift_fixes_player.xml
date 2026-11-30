@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drift_player_sleep_timer">Sleep timer</string>
+    <string name="drift_player_queue">Queue</string>
+</resources>

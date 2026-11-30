@@ -95,7 +95,7 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
             "drift_follow_offline", "selected_equalizer", "eq_per_device", "system_equalizer", "builtin_equalizer",
             "parametric_eq_import", "loudness_preamp", "download_wifi_only", "auto_download_lyrics",
             "drift_accent_pick", "theme", "language", "drift_chart_country", "upnp_enabled", "always_on_display",
-            "permissions", "settings_export", "settings_import", "settings_drive_backup", "version", "lite_profile"));
+            "permissions", "battery_optimization", "settings_export", "settings_import", "settings_drive_backup", "version", "lite_profile"));
 
 
     private static final String TAG = "SettingsFragment";
@@ -399,6 +399,22 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
             }
         }
 
+        // Drift: the battery exemption, asked once when music starts, stays reachable here
+        Preference battery = findPreference("battery_optimization");
+        if (battery != null) {
+            battery.setOnPreferenceClickListener(p -> {
+                android.os.PowerManager pm = (android.os.PowerManager) requireContext().getSystemService(android.content.Context.POWER_SERVICE);
+                if (pm != null && pm.isIgnoringBatteryOptimizations(requireContext().getPackageName())) {
+                    android.widget.Toast.makeText(requireContext(), R.string.dss_battery_done, android.widget.Toast.LENGTH_SHORT).show();
+                } else {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (android.content.ActivityNotFoundException ignored) { }
+                }
+                return true;
+            });
+        }
+
         Preference lanOpen = findPreference("lan_playback");
         if (lanOpen != null) {
             lanOpen.setOnPreferenceClickListener(p -> {
@@ -474,6 +490,7 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
     private static final java.util.Map<String, Integer> ICONS = new java.util.HashMap<>();
     static {
         ICONS.put("logout", R.drawable.ds_logout);
+        ICONS.put("battery_optimization", R.drawable.ds_speed);
         ICONS.put("drift_accent_pick", R.drawable.ds_palette);
         ICONS.put("drift_chart_country", R.drawable.ds_globe);
         ICONS.put("manage_servers", R.drawable.ds_server);
@@ -588,7 +605,7 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
                 if (d != null) {
                     d = d.mutate();
                     // Drift: light grey on dark, dark grey on light
-                    d.setTint(com.eddyizm.tempus.ui.components.DriftColors.getDark() ? 0xFFDADAE0 : 0xFF4A4A55);
+                    d.setTint(com.eddyizm.tempus.ui.components.DriftPalette.getDark() ? 0xFFDADAE0 : 0xFF4A4A55);
                     p.setIcon(d);
                 }
             }

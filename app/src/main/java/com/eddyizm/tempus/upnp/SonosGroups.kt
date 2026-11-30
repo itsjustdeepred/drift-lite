@@ -37,6 +37,12 @@ object SonosGroups {
         refresh()
     }
 
+    /** Speakers that stopped answering discovery (switched off, left the network): no more calls go to them. */
+    fun forget(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        devices = devices - ids.toSet()
+    }
+
     @Volatile private var lastRefresh = 0L
 
     /** Asks the players again, the one that answers first wins. */

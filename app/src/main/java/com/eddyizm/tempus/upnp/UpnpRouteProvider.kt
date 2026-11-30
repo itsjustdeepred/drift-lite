@@ -32,6 +32,13 @@ class UpnpRouteProvider(
     // Replaced whole, never edited in place, or publish() throws ConcurrentModificationException.
     @Volatile private var devices: Map<String, UpnpDevice> = emptyMap()
 
+    // When each device last answered a scan, and how many scans in a row it has missed. Worker thread only.
+    private val lastSeen = HashMap<String, Long>()
+    private val missedScans = HashMap<String, Int>()
+
+    // Routes with a live controller between onSelect and onUnselect; these are never dropped.
+    private val selectedRoutes: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     @Volatile private var scanning = false
     @Volatile private var activeScan = false
     @Volatile private var scanInFlight = false
@@ -84,6 +91,7 @@ class UpnpRouteProvider(
 
     /** Published as each round lands, since the picker gives up on a search that shows it nothing. */
     private fun scanOnce() {
+        val seen = HashSet<String>()
         repeat(ROUNDS_PER_SCAN) {
             if (!scanning) return
             val found = try {
@@ -98,10 +106,44 @@ class UpnpRouteProvider(
                 devices = LinkedHashMap(devices).apply {
                     for (device in found) put(device.routeId, device)
                 }
+                for (device in found) seen += device.routeId
             }
             if (found.isNotEmpty()) SonosGroups.update(found)
             if (devices.isNotEmpty()) handler.post { publish() }
         }
+        // Only a scan that ran all its rounds counts as a miss, not one cut short or one that failed.
+        dropTheGone(seen)
+    }
+
+    /**
+     * A renderer that answered none of the rounds of [MAX_MISSED_SCANS] scans in a row was switched off or left the
+     * network, and goes out of the picker. The route in use stays, with the speakers grouped with it: the player
+     * finds out by itself when its renderer is gone. Worker thread only.
+     */
+    private fun dropTheGone(seen: Set<String>) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        for (id in seen) {
+            lastSeen[id] = now
+            missedScans.remove(id)
+        }
+        val current = devices
+        val inUse = current.filterKeys { it in selectedRoutes }.values
+        val inUseGroups = inUse.mapNotNull { SonosGroups.groupOf(it) }
+        val gone = current.filter { (id, device) ->
+            if (id in seen) return@filter false
+            val missed = (missedScans[id] ?: 0) + 1
+            missedScans[id] = missed
+            missed >= MAX_MISSED_SCANS && id !in selectedRoutes && inUseGroups.none { it.has(device.sonosId) }
+        }
+        if (gone.isEmpty()) return
+        Log.d(TAG, "gone after $MAX_MISSED_SCANS scans without an answer: " +
+            gone.entries.joinToString { (id, device) -> "${device.friendlyName} (${(now - (lastSeen[id] ?: now)) / 1000}s)" })
+        devices = LinkedHashMap(current).apply { keys.removeAll(gone.keys) }
+        missedScans.keys.removeAll(gone.keys)
+        lastSeen.keys.removeAll(gone.keys)
+        SonosGroups.forget(gone.values.mapNotNull { it.sonosId })
+        // Also when nothing is left, or the last speaker would stay listed.
+        handler.post { publish() }
     }
 
     private fun publish() {
@@ -119,7 +161,7 @@ class UpnpRouteProvider(
                 putInt(EXTRA_GROUP_SIZE, if (grouped) group!!.size else 1)
             }
             builder.addRoute(
-                MediaRouteDescriptor.Builder(id, if (grouped) group!!.name else device.friendlyName.ifBlank { "UPnP renderer" })
+                MediaRouteDescriptor.Builder(id, if (grouped) group!!.name else device.friendlyName.ifBlank { context.getString(com.eddyizm.tempus.R.string.fixm_upnp_renderer) })
                     .setDescription(device.modelName.ifBlank { device.manufacturer })
                     .setExtras(extras)
                     .addControlFilter(CONTROL_FILTER)
@@ -137,11 +179,17 @@ class UpnpRouteProvider(
         val device = devices[routeId] ?: return null
         return object : RouteController() {
             override fun onSelect() {
+                selectedRoutes += routeId
                 selectionListener?.onRendererSelected(device)
             }
 
             override fun onUnselect(reason: Int) {
+                selectedRoutes -= routeId
                 selectionListener?.onRendererUnselected(device)
+            }
+
+            override fun onRelease() {
+                selectedRoutes -= routeId
             }
         }
     }
@@ -158,6 +206,9 @@ class UpnpRouteProvider(
         private val CONTROL_FILTER = IntentFilter().apply { addCategory(CATEGORY_UPNP) }
 
         private const val ROUNDS_PER_SCAN = 3
+
+        /** About a minute with the picker open (active scan), about six in the background. */
+        private const val MAX_MISSED_SCANS = 3
 
         private val ACTIVE_INTERVAL_MS = TimeUnit.SECONDS.toMillis(10)
 

@@ -58,8 +58,27 @@ object DriftAuto {
     private val executor = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(3))
 
     private class Memo(val future: ListenableFuture<Any?>, val at: Long)
-    private val memo = ConcurrentHashMap<String, Memo>()
-    private val lastGood = ConcurrentHashMap<String, Any>()
+
+    /**
+     * The few lists (mixes, followed, charts) are kept as they are; the tracks of the browsed playlists, up to
+     * [MAX_TRACKS] items each, are kept for the [MAX_TRACK_LISTS] most recently opened only.
+     */
+    private class Cache<V : Any> {
+        private val lists = ConcurrentHashMap<String, V>()
+        private val tracks: MutableMap<String, V> = java.util.Collections.synchronizedMap(
+            object : LinkedHashMap<String, V>(MAX_TRACK_LISTS * 2, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean = size > MAX_TRACK_LISTS
+            })
+        private fun of(key: String): MutableMap<String, V> = if (key.startsWith(TRACKS_KEY)) tracks else lists
+        operator fun get(key: String): V? = of(key)[key]
+        operator fun set(key: String, value: V) { of(key)[key] = value }
+    }
+
+    private const val TRACKS_KEY = "tracks:"
+    private const val MAX_TRACK_LISTS = 24
+
+    private val memo = Cache<Memo>()
+    private val lastGood = Cache<Any>()
 
     /** A personal mix (Drift: Undertow's "Made for you"). */
     data class Mix(val key: String, val title: String, val subtitle: String, val trackIds: List<String>)
@@ -128,13 +147,17 @@ object DriftAuto {
             val key = nodeId.removePrefix(MIX_PREFIX)
             Futures.transformAsync(mixes(), { mixes ->
                 val ids = mixes?.firstOrNull { it.key == key }?.trackIds
-                if (ids == null) Futures.immediateFuture(null) else cached("tracks:$nodeId", TRACKS_TTL_MS) { songsOf(ids) }
+                if (ids == null) Futures.immediateFuture(null) else cached(TRACKS_KEY + nodeId, TRACKS_TTL_MS) { songsOf(ids) }
             }, MoreExecutors.directExecutor())
         }
         // Drift Lite: Liked, Offline and phone playlists (always up to date: no cache)
-        nodeId.startsWith(LIST_PREFIX + "lite:") ->
-            Futures.immediateFuture(FlavorHooks.autoPhoneListTracks(nodeId.removePrefix(LIST_PREFIX + "lite:"))?.takeIf { it.isNotEmpty() })
-        nodeId.startsWith(LIST_PREFIX) -> cached("tracks:$nodeId", TRACKS_TTL_MS) {
+        // Read off the session callback's thread: the lists come from the phone's database.
+        nodeId.startsWith(LIST_PREFIX + "lite:") -> executor.submit(Callable<List<Child>?> {
+            try {
+                FlavorHooks.autoPhoneListTracks(nodeId.removePrefix(LIST_PREFIX + "lite:"))?.takeIf { it.isNotEmpty() }
+            } catch (e: Exception) { Log.w(TAG, nodeId, e); null }
+        })
+        nodeId.startsWith(LIST_PREFIX) -> cached(TRACKS_KEY + nodeId, TRACKS_TTL_MS) {
             DriftSpotify.playlist(nodeId.removePrefix(LIST_PREFIX))?.let { p -> songsOf(p.tracks.mapNotNull { it.songId }) }
         }
         else -> Futures.immediateFuture(null)
@@ -169,8 +192,11 @@ object DriftAuto {
                 list.orEmpty().filter { it.group in setOf(DriftSpotify.G_RELEASES, DriftSpotify.G_FOR_YOU, DriftSpotify.G_MINE, DriftSpotify.G_CHARTS) }.take(40)
                     .map { playlistItem(LIST_PREFIX + it.id, it.name, DriftSpotify.groupLabel(App.getContext(), it), R.drawable.ic_aa_for_you) }
             }, MoreExecutors.directExecutor())
-            LITE_PLAYLISTS_ID -> Futures.immediateFuture(
-                FlavorHooks.autoPhoneLists().map { playlistItem(LIST_PREFIX + "lite:" + it.ref, it.title, it.subtitle, it.icon) })
+            LITE_PLAYLISTS_ID -> executor.submit(Callable<List<MediaItem>> {
+                try {
+                    FlavorHooks.autoPhoneLists().map { playlistItem(LIST_PREFIX + "lite:" + it.ref, it.title, it.subtitle, it.icon) }
+                } catch (e: Exception) { Log.w(TAG, folderId, e); emptyList() }
+            })
             else -> empty
         }
     }

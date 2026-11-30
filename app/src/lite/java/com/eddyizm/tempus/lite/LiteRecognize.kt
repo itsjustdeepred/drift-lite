@@ -5,7 +5,7 @@ import com.eddyizm.tempus.helper.TextMatch
 import com.eddyizm.tempus.recognition.RecognizeListening
 import com.eddyizm.tempus.ui.components.NameDialog
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -189,9 +189,7 @@ private fun RecognizeScreen(onClose: () -> Unit) {
                     is RState.Error -> Message(R.string.lite_rec_error, s.message) { attempt++ }
                 }
             }
-            Box(Modifier.statusBarsPadding().padding(8.dp).size(48.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                Text("✕", color = LHi, fontSize = 22.sp)
-            }
+            GlyphButton("✕", stringResource(R.string.drift_recog_close), onClose, Modifier.statusBarsPadding().padding(8.dp), fontSize = 22.sp)
         }
     }
 }
@@ -255,13 +253,14 @@ private fun Found(s: SongRecognizer.Song, id: String, onPlay: () -> Unit, onAgai
                 Box(Modifier.clip(RoundedCornerShape(50)).background(LAcc).clickable(onClick = onPlay).padding(horizontal = 34.dp, vertical = 13.dp)) {
                     Text(stringResource(R.string.lite_play_button), color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
-                Box(Modifier.size(48.dp).clip(CircleShape).border(1.dp, DriftColors.stroke, CircleShape).clickable {
+                Box(Modifier.size(48.dp).clip(CircleShape).border(1.dp, DriftPalette.stroke, CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button) {
                     liked = !liked
                     LiteTracks.setLiked(id, liked)
                     com.eddyizm.tempus.util.FavoriteRegistry.set(com.eddyizm.tempus.util.FavoriteRegistry.Kind.SONG, id, liked)
                     toast(ctx.getString(if (liked) R.string.lite_liked_done else R.string.lite_unliked))
                 }, contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.Icon(painterResource(if (liked) R.drawable.ds_heart else R.drawable.ic_favorites_outlined), null,
+                    androidx.compose.material3.Icon(painterResource(if (liked) R.drawable.ds_heart else R.drawable.ic_favorites_outlined),
+                        stringResource(if (liked) R.string.lite_unlike else R.string.lite_like),
                         tint = if (liked) LAcc else LHi, modifier = Modifier.size(24.dp))
                 }
             }
@@ -294,7 +293,7 @@ private fun Found(s: SongRecognizer.Song, id: String, onPlay: () -> Unit, onAgai
         }
         item {
             Spacer(Modifier.height(26.dp))
-            Box(Modifier.clip(RoundedCornerShape(50)).border(1.dp, DriftColors.stroke, RoundedCornerShape(50)).clickable(onClick = onAgain)
+            Box(Modifier.clip(RoundedCornerShape(50)).border(1.dp, DriftPalette.stroke, RoundedCornerShape(50)).clickable(onClick = onAgain)
                 .padding(horizontal = 26.dp, vertical = 11.dp)) {
                 Text(stringResource(R.string.lite_rec_again), color = LHi, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }

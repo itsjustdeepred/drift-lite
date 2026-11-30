@@ -2,7 +2,7 @@ package com.eddyizm.tempus.lite
 
 import com.eddyizm.tempus.ui.components.NameDialog
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -68,7 +68,7 @@ fun LiteTrackMenu(id: String, actions: TrackActions, onDismiss: () -> Unit, extr
     fun toast(id: Int) = Toast.makeText(ctx, res.getString(id), Toast.LENGTH_SHORT).show()
     if (picker) { LitePlaylistPicker(listOf(id)) { picker = false; onDismiss() }; return }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = DriftColors.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = DriftPalette.surface) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(t.title, color = LHi, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 20.dp))
@@ -125,7 +125,7 @@ fun LitePlaylistPicker(ids: List<String>, onDone: () -> Unit) {
         return
     }
     AlertDialog(
-        onDismissRequest = onDone, containerColor = DriftColors.surface,
+        onDismissRequest = onDone, containerColor = DriftPalette.surface,
         title = { Text(stringResource(R.string.lite_add_to_playlist), color = LHi) },
         text = {
             LazyColumn(Modifier.heightIn(max = 380.dp)) {

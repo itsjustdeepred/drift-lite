@@ -70,17 +70,18 @@ class LiteForYouFragment : LiteFragment() {
             loading = false
         }
 
-        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = 180.dp)) {
+        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Row(Modifier.statusBarsPadding().padding(start = 4.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("←", color = LHi, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
-                        .clickable { NavHostFragment.findNavController(this@LiteForYouFragment).navigateUp() }.padding(12.dp))
+                    GlyphButton("←", stringResource(R.string.lite_back), { NavHostFragment.findNavController(this@LiteForYouFragment).navigateUp() },
+                        fontSize = 26.sp, padding = PaddingValues(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.lite_fy_title), color = LHi, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
                         if (user != null) Text(stringResource(R.string.lite_fy_from, user!!), color = LLo, fontSize = 13.sp)
                     }
                     if (user != null) Box {
-                        Text("⋮", color = LHi, fontSize = 24.sp, modifier = Modifier.clip(CircleShape).clickable { menuOpen = true }.padding(horizontal = 16.dp, vertical = 8.dp))
+                        GlyphButton("⋮", stringResource(R.string.content_description_more_options), { menuOpen = true }, fontSize = 24.sp,
+                            padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp))
                         DropdownMenu(menuOpen, { menuOpen = false }) {
                             var scrobble by remember { mutableStateOf(LiteLastFm.scrobbling) }
                             DropdownMenuItem(text = { Text(stringResource(if (scrobble) R.string.lite_fy_scrobble_off else R.string.lite_fy_scrobble_on)) }, leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_sync), null, modifier = Modifier.size(20.dp)) }, onClick = {
@@ -109,7 +110,8 @@ class LiteForYouFragment : LiteFragment() {
                             .padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.lite_play_button), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
-                itemsIndexed(d.tracks) { i, t ->
+                // a recommendation can repeat: the position keeps the keys unique
+                itemsIndexed(d.tracks, key = { i, t -> "fy:$i:" + t.id }) { i, t ->
                     var menu by remember { mutableStateOf(false) }
                     if (menu) LiteTrackMenu(t.id, actions, { menu = false })
                     TrackRow(t.title, t.artist, t.cover, t.duration, offline = LiteTracks.isDownloaded(t.id), onMenu = { menu = true }) { play(d.tracks.map { it.id }, i) }
@@ -184,14 +186,15 @@ class LiteLastFmCallbackActivity : Activity() {
 
     private fun handle(i: Intent?) {
         val token = i?.data?.getQueryParameter("token")
-        if (token.isNullOrBlank()) { finish(); return }
-        Thread {
+        // only the answer to a sign-in started here (see LiteLastFm.startLogin) is accepted
+        if (token.isNullOrBlank() || !LiteLastFm.consumeLoginPending()) { finish(); return }
+        com.eddyizm.tempus.helper.DriftIo.run {
             val user = LiteLastFm.finishLogin(token)
             runOnUiThread {
                 Toast.makeText(this, if (user != null) getString(R.string.lite_fy_connected_as, user) else getString(R.string.lite_fy_login_failed), Toast.LENGTH_LONG).show()
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 finish()
             }
-        }.start()
+        }
     }
 }

@@ -40,6 +40,24 @@
         <item name="snackbarStyle">@style/Widget.App.Snackbar</item>
         <item name="snackbarTextViewStyle">@style/Widget.App.Snackbar.TextView</item>
         <item name="snackbarButtonStyle">@style/Widget.App.Snackbar.Button</item>
+        <!-- Drift: same overrides as the base theme (this variant replaces it on Android 15+) -->
+        <item name="colorSurfaceContainerLowest">#0A0A0A</item>
+        <item name="colorSurfaceContainerLow">#181818</item>
+        <item name="colorSurfaceContainer">#1F1F1F</item>
+        <item name="colorSurfaceContainerHigh">#282828</item>
+        <item name="colorSurfaceContainerHighest">#333333</item>
+        <item name="colorSurfaceBright">#2A2A2A</item>
+        <item name="colorSurfaceDim">#121212</item>
+        <item name="colorOutlineVariant">#3E3E3E</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Drift.MaterialAlertDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Drift.BottomSheetDialog</item>
+        <item name="popupMenuStyle">@style/Widget.Drift.PopupMenu</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.Drift.PopupMenu.Overflow</item>
+        <item name="listPopupWindowStyle">@style/Widget.Drift.PopupMenu.ListPopupWindow</item>
+        <item name="dialogTheme">@style/ThemeOverlay.Drift.Dialog</item>
+        <item name="android:dialogTheme">@style/ThemeOverlay.Drift.Dialog</item>
+        <item name="floatingActionButtonStyle">@style/FloatingActionButtonStyle</item>
     </style>
 
 </resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fixm_upnp_renderer">Renderer UPnP</string>
+    <string name="fixm_upnp_music_server">il server musicale</string>
+    <string name="fixm_upnp_stream_unreachable">%1$s non è riuscito a riprodurre il brano da %2$s. Un renderer scarica lo stream direttamente dal server musicale, quindi l\'indirizzo del server deve essere raggiungibile dal renderer: non un indirizzo VPN o di loopback che solo questo telefono può usare.</string>
+    <string name="fixm_upnp_refused">%1$s ha rifiutato il brano (errore UPnP %2$d).</string>
+    <string name="fixm_upnp_lost_contact">Connessione con %1$s persa.</string>
+</resources>

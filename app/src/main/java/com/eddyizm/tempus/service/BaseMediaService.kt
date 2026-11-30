@@ -355,6 +355,12 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
                 // position, but only for recoverable IO errors and throttled so a permanent
                 // failure (bad URL, auth) can't spin in an endless prepare loop.
                 Log.w(TAG, "onPlayerError: ${error.errorCodeName}", error)
+                // A speaker that refuses the track or drops off the network just stops: say why
+                if (player is UpnpPlayer) error.message?.takeIf { it.isNotBlank() }?.let { text ->
+                    android.os.Handler(mainLooper).post {
+                        android.widget.Toast.makeText(applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
 
                 val recoverable = when (error.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift Lite: stringhe aggiunte con le correzioni della revisione -->
+<resources>
+    <string name="fixl_playlist">Playlist</string>
+    <string name="fixl_move_up">Sposta su</string>
+    <string name="fixl_move_down">Sposta giù</string>
+    <string name="fixl_remove">Rimuovi</string>
+    <string name="fixl_artists_load_failed">Impossibile caricare gli artisti: controlla la connessione e riprova</string>
+    <string name="fixl_recent_searches">Ricerche recenti</string>
+    <string name="fixl_browse">Sfoglia</string>
+    <string name="fixl_downloads_channel">Download offline</string>
+    <string name="fixl_downloads_title">Salvataggio brani offline</string>
+    <plurals name="fixl_downloads_left">
+        <item quantity="one">%d brano rimasto</item>
+        <item quantity="other">%d brani rimasti</item>
+    </plurals>
+    <string name="fixl_empty_playlist_hint">Cerca un brano e aggiungilo dal suo menu ⋮.</string>
+    <string name="fixl_find_songs">Cerca brani</string>
+</resources>

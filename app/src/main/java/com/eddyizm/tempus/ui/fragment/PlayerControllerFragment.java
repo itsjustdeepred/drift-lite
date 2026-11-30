@@ -85,7 +85,7 @@ public class PlayerControllerFragment extends Fragment {
     @androidx.annotation.NonNull
     @Override
     public android.view.LayoutInflater onGetLayoutInflater(@androidx.annotation.Nullable android.os.Bundle savedInstanceState) {
-        return com.eddyizm.tempus.ui.components.DriftColors.playerInflater(super.onGetLayoutInflater(savedInstanceState));
+        return com.eddyizm.tempus.ui.components.DriftPalette.playerInflater(super.onGetLayoutInflater(savedInstanceState));
     }
 
     private static final String TAG = "PlayerCoverFragment";

@@ -69,8 +69,8 @@ android {
             dimension = "default"
             applicationId = 'io.github.itsjustdeepred.driftlite'
             // Drift Lite has its own version line, independent from Tempus
-            versionCode 11
-            versionName '1.1.4'
+            versionCode 12
+            versionName '1.2.0'
             buildConfigField 'boolean', 'LITE', 'true'
             buildConfigField 'String', 'UPDATE_REPO', '"itsjustdeepred/drift-lite"'
             buildConfigField 'String', 'UPDATE_APK', '"DriftLite"'
