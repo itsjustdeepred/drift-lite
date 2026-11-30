@@ -150,6 +150,7 @@ public class BottomSheetHelper {
                 playerBody.setVisibility(bodyAlpha <= 0.001f ? View.INVISIBLE : View.VISIBLE);
             }
             playerBottomSheetFragment.invalidateMiniPlayer();
+            playerBottomSheetFragment.animateCover(slideOffset);
         }
         // The sheet is padded by the system bar inset: its own background covers that strip under the open player
         if (sheetBackground == null) {

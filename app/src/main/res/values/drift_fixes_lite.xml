@@ -16,4 +16,18 @@
     </plurals>
     <string name="fixl_empty_playlist_hint">Search for a song and add it from its ⋮ menu.</string>
     <string name="fixl_find_songs">Find songs</string>
+    <!-- Library tab: chips, sort and empty states -->
+    <string name="fixl_lib_downloaded">Downloaded</string>
+    <string name="fixl_liked_songs">Liked songs</string>
+    <string name="fixl_sort">Sort</string>
+    <string name="fixl_sort_custom">Custom</string>
+    <string name="fixl_sort_recent">Recent</string>
+    <string name="fixl_sort_recently_added">Recently added</string>
+    <string name="fixl_sort_az">A–Z</string>
+    <string name="fixl_lib_empty_playlists">Make a playlist, or save one from Home or Search to find it here.</string>
+    <string name="fixl_create_playlist">Create a playlist</string>
+    <string name="fixl_lib_empty_liked">Tap the heart on a song to save it here.</string>
+    <string name="fixl_lib_empty_downloaded">Save songs or playlists to listen offline.</string>
+    <string name="fixl_lib_empty_artists">Follow an artist from their page to see them here.</string>
+    <string name="fixl_find_artists">Find artists</string>
 </resources>

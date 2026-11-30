@@ -63,6 +63,7 @@ public class PlayerBottomSheetFragment extends Fragment {
     private String remoteCover = null;
     private String remoteMediaSignature = null;
     private FragmentPlayerBottomSheetBinding bind;
+    private com.eddyizm.tempus.ui.glass.CoverFlight coverFlight;
 
     private PlayerBottomSheetViewModel playerBottomSheetViewModel;
     private PlaybackViewModel playbackViewModel;
@@ -82,6 +83,7 @@ public class PlayerBottomSheetFragment extends Fragment {
         playbackViewModel = new ViewModelProvider(requireActivity()).get(PlaybackViewModel.class);
 
         customizeBottomSheetAction();
+        coverFlight = new com.eddyizm.tempus.ui.glass.CoverFlight((ViewGroup) bind.getRoot());
         initPlayerController();
         initQueueBridge(playbackViewModel);
         setHeaderBookmarksButton();
@@ -153,6 +155,35 @@ public class PlayerBottomSheetFragment extends Fragment {
     private void customizeBottomSheetAction() {
         bind.playerHeaderLayout.playerHeaderRemoteButton.setOnClickListener(v -> com.eddyizm.tempus.lan.LanDevicePicker.toggle(requireActivity()));
         bind.playerHeaderLayout.getRoot().setOnClickListener(view -> ((MainActivity) requireActivity()).expandBottomSheet());
+        // Drift: swipe the song sideways to skip, as in the big streaming apps
+        com.eddyizm.tempus.ui.glass.MiniPlayerSwipe.attach(bind.playerHeaderLayout.getRoot(),
+                java.util.Arrays.asList(bind.playerHeaderLayout.playerHeaderMediaCoverImage,
+                        bind.playerHeaderLayout.playerHeaderMediaTitleLabel, bind.playerHeaderLayout.playerHeaderMediaArtistLabel),
+                () -> skip(true), () -> skip(false));
+    }
+
+    private void skip(boolean next) {
+        if (bind == null) return;
+        if (com.eddyizm.tempus.lan.LanRemoteSession.isActive()) { com.eddyizm.tempus.lan.LanRemoteSession.command(next ? "next" : "previous"); return; }
+        // a swipe always changes song (the previous button restarts the song after its first seconds)
+        if (mediaBrowserListenableFuture != null && mediaBrowserListenableFuture.isDone()) {
+            try {
+                MediaBrowser browser = mediaBrowserListenableFuture.get();
+                if (next && browser.hasNextMediaItem()) browser.seekToNextMediaItem();
+                else if (!next && browser.hasPreviousMediaItem()) browser.seekToPreviousMediaItem();
+                else if (!next) browser.seekTo(0);
+                return;
+            } catch (Exception ignored) { }
+        }
+        View b = bind.getRoot().findViewById(next ? R.id.exo_next : R.id.exo_prev);
+        if (b != null) b.performClick();
+    }
+
+    /** Drift: the cover flies between the mini player and the full player while the sheet moves. */
+    public void animateCover(float slideOffset) {
+        if (bind == null || coverFlight == null) return;
+        coverFlight.update(slideOffset, bind.playerHeaderLayout.playerHeaderMediaCoverImage,
+                bind.getRoot().findViewById(R.id.now_playing_artwork_pager));
     }
 
     private void initPlayerController() {
@@ -327,6 +358,11 @@ public class PlayerBottomSheetFragment extends Fragment {
                         .from(requireContext(), mediaMetadata.extras.getString("coverArtId"), CustomGlideRequest.ResourceType.Song)
                         .build()
                         .into(bind.playerHeaderLayout.playerHeaderMediaCoverImage);
+                if (coverFlight != null) CustomGlideRequest.Builder
+                        .from(requireContext(), mediaMetadata.extras.getString("coverArtId"), CustomGlideRequest.ResourceType.Song)
+                        .build()
+                        .override(720, 720)   // the copy is 1x1 until it flies: without a size Glide would load a dot
+                        .into(coverFlight.getImage());
                 com.eddyizm.tempus.helper.DriftColors.update(requireContext(), mediaMetadata.extras.getString("coverArtId"));
             }
         }
@@ -375,11 +411,13 @@ public class PlayerBottomSheetFragment extends Fragment {
 
     private void setHeaderMediaController() {
         bind.playerHeaderLayout.playerHeaderButton.setOnClickListener(view -> {
+            com.eddyizm.tempus.ui.glass.DriftHaptics.tick(view);
             if (com.eddyizm.tempus.lan.LanRemoteSession.isActive())
                 com.eddyizm.tempus.lan.LanRemoteSession.command(com.eddyizm.tempus.lan.LanRemoteSession.current().getPlayWhenReady() ? "pause" : "play");
             else bind.getRoot().findViewById(R.id.exo_play_pause).performClick();
         });
         bind.playerHeaderLayout.playerHeaderNextMediaButton.setOnClickListener(view -> {
+            com.eddyizm.tempus.ui.glass.DriftHaptics.tick(view);
             if (com.eddyizm.tempus.lan.LanRemoteSession.isActive()) com.eddyizm.tempus.lan.LanRemoteSession.command("next");
             else bind.getRoot().findViewById(R.id.exo_next).performClick();
         });

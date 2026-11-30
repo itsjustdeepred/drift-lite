@@ -300,8 +300,6 @@ public class MainActivity extends BaseActivity {
                 new int[]{com.eddyizm.tempus.helper.DriftAccent.textColor(), androidx.core.content.ContextCompat.getColor(this, R.color.drift_text_lo)});
         nav.setItemIconTintList(tabs);
         nav.setItemTextColor(tabs);
-        // the landscape layout keeps the plain side rail
-        if (isLandscape) return;
         com.eddyizm.tempus.ui.glass.GlassDrawable glass = com.eddyizm.tempus.ui.glass.GlassDrawable.attach(nav, 32f);
         glass.setGlassTint(androidx.core.content.ContextCompat.getColor(this, R.color.drift_glass_tint));
         glass.setSolid(androidx.core.content.ContextCompat.getColor(this, R.color.drift_glass_solid));
@@ -385,7 +383,7 @@ public class MainActivity extends BaseActivity {
         if (bind.playerBottomSheet.getVisibility() == View.VISIBLE && state == BottomSheetBehavior.STATE_COLLAPSED) {
             return bind.playerBottomSheet;
         }
-        if (state != BottomSheetBehavior.STATE_EXPANDED && !isLandscape && bind.bottomNavigation.getVisibility() == View.VISIBLE) {
+        if (state != BottomSheetBehavior.STATE_EXPANDED && bind.bottomNavigation.getVisibility() == View.VISIBLE) {
             return bind.bottomNavigation;
         }
         return null;
@@ -424,17 +422,13 @@ public class MainActivity extends BaseActivity {
                             break;
                         case BottomSheetBehavior.STATE_COLLAPSED:
                             animateBottomSheet(0.0f);
-                            if (!isLandscape) {
-                                animateBottomNavigation(0.0f, navigationHeight);
-                            }
+                            animateBottomNavigation(0.0f, navigationHeight);
                             if (playerBottomSheetFragment != null)
                                 playerBottomSheetFragment.goBackToFirstPage();
                             break;
                         case BottomSheetBehavior.STATE_EXPANDED:
                             animateBottomSheet(1.0f);
-                            if (!isLandscape) {
-                                animateBottomNavigation(1.0f, navigationHeight);
-                            }
+                            animateBottomNavigation(1.0f, navigationHeight);
                             break;
                         case BottomSheetBehavior.STATE_SETTLING:
                         case BottomSheetBehavior.STATE_DRAGGING:
@@ -446,9 +440,7 @@ public class MainActivity extends BaseActivity {
                 @Override
                 public void onSlide(@NonNull View view, float slideOffset) {
                     animateBottomSheet(slideOffset);
-                    if (!isLandscape) {
-                         animateBottomNavigation(slideOffset, navigationHeight);
-                    }
+                    animateBottomNavigation(slideOffset, navigationHeight);
                 }
             };
 
@@ -487,7 +479,8 @@ public class MainActivity extends BaseActivity {
             return;
         }
 
-        if (!isLandscape) {
+        // Drift: the floating bar stays in landscape too (tablets): without it there was no way to change tab
+        if (true) {
             // Show app navbar + show system bars
             bottomSheetController.setPeekHeight(PEEK_MINI_AND_BAR, displayDensity);
             navigationController.setNavbarVisibility(true);

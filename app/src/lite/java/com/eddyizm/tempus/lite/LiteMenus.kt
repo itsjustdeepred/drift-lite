@@ -74,14 +74,16 @@ fun LiteTrackMenu(id: String, actions: TrackActions, onDismiss: () -> Unit, extr
                 modifier = Modifier.padding(horizontal = 20.dp))
             Text(t.artist, color = LLo, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
             val liked = LiteTracks.isLiked(id)
+            val view = androidx.compose.ui.platform.LocalView.current
             val offline = LiteTracks.isDownloaded(id)
             // label, icon, action, closes the menu: the playlist picker keeps it open
             data class Item(val label: String, val icon: Int, val action: () -> Unit, val closes: Boolean = true)
             val items = buildList {
-                add(Item(stringResource(R.string.lite_play_next), R.drawable.ic_skip_next, { actions.playNext(id); toast(R.string.lite_play_next) }))
-                add(Item(stringResource(R.string.lite_add_to_queue), R.drawable.ic_queue, { actions.addToQueue(id); toast(R.string.lite_added_to_queue) }))
+                add(Item(stringResource(R.string.lite_play_next), R.drawable.ic_skip_next, { com.eddyizm.tempus.ui.glass.DriftHaptics.confirm(view); actions.playNext(id); toast(R.string.lite_play_next) }))
+                add(Item(stringResource(R.string.lite_add_to_queue), R.drawable.ic_queue, { com.eddyizm.tempus.ui.glass.DriftHaptics.confirm(view); actions.addToQueue(id); toast(R.string.lite_added_to_queue) }))
                 add(Item(stringResource(R.string.lite_add_to_playlist), R.drawable.ic_playlist_add, { picker = true }, closes = false))
                 add(Item(stringResource(if (liked) R.string.lite_unlike else R.string.lite_like), if (liked) R.drawable.ic_favorite else R.drawable.ic_favorites_outlined, {
+                    com.eddyizm.tempus.ui.glass.DriftHaptics.confirm(view)
                     LiteTracks.setLiked(id, !liked)
                     com.eddyizm.tempus.util.FavoriteRegistry.set(com.eddyizm.tempus.util.FavoriteRegistry.Kind.SONG, id, !liked)
                     toast(if (liked) R.string.lite_unliked else R.string.lite_liked_done)

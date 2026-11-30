@@ -140,6 +140,7 @@ public class SongBottomSheetDialog extends BottomSheetDialogFragment implements 
         ToggleButton favoriteToggle = view.findViewById(R.id.button_favorite);
         favoriteToggle.setChecked(FavoriteRegistry.resolve(FavoriteRegistry.Kind.SONG, songBottomSheetViewModel.getSong().getId(), songBottomSheetViewModel.getSong().getStarred() != null));
         favoriteToggle.setOnClickListener(v -> {
+            com.eddyizm.tempus.ui.glass.DriftHaptics.confirm(v);
             songBottomSheetViewModel.setFavorite(requireContext());
         });
         favoriteToggle.setOnLongClickListener(v -> {
@@ -192,6 +193,7 @@ public class SongBottomSheetDialog extends BottomSheetDialogFragment implements 
 
         TextView playNext = view.findViewById(R.id.play_next_text_view);
         playNext.setOnClickListener(v -> {
+            com.eddyizm.tempus.ui.glass.DriftHaptics.confirm(v);
             MediaManager.enqueue(mediaBrowserListenableFuture, song, true);
             ((MainActivity) requireActivity()).setBottomSheetInPeek(true);
             dismissBottomSheet();
@@ -199,6 +201,7 @@ public class SongBottomSheetDialog extends BottomSheetDialogFragment implements 
 
         TextView addToQueue = view.findViewById(R.id.add_to_queue_text_view);
         addToQueue.setOnClickListener(v -> {
+            com.eddyizm.tempus.ui.glass.DriftHaptics.confirm(v);
             MediaManager.enqueue(mediaBrowserListenableFuture, song, false);
             ((MainActivity) requireActivity()).setBottomSheetInPeek(true);
             dismissBottomSheet();

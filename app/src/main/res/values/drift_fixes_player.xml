@@ -2,4 +2,8 @@
 <resources>
     <string name="drift_player_sleep_timer">Sleep timer</string>
     <string name="drift_player_queue">Queue</string>
+    <string name="drift_player_close">Close player</string>
+    <string name="drift_player_from_album">From the album</string>
+    <string name="drift_player_speed">Playback speed</string>
+    <string name="drift_player_track_info">Track info</string>
 </resources>

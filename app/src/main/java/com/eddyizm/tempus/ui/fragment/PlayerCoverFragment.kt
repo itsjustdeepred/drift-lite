@@ -150,7 +150,12 @@ class PlayerCoverFragment : Fragment() {
         }
     }
 
+    private fun phoneLayout() = resources.configuration.smallestScreenWidthDp < 600
+
     private fun initTapButtonHideTransition() {
+        // Drift: on phones the cover stays clean, its actions are in the player's ⋮ menu and in the bar below;
+        // the tablet layouts have no ⋮ menu, so there the buttons over the cover stay
+        if (phoneLayout()) { bind?.nowPlayingTapButton?.visibility = View.GONE; bind?.nowPlayingSongCoverButtonGroup?.visibility = View.GONE; return }
         bind?.let { binding ->
             binding.nowPlayingTapButton.visibility = View.VISIBLE
             handler.removeCallbacksAndMessages(null)
@@ -173,6 +178,7 @@ class PlayerCoverFragment : Fragment() {
         bind?.let { binding ->
             binding.nowPlayingSongCoverButtonGroup.setOnClickListener { toggleOverlayVisibility(false) }
             binding.nowPlayingTapButton.setOnClickListener { toggleOverlayVisibility(true) }
+            if (phoneLayout()) binding.nowPlayingTapButton.visibility = View.GONE
         }
     }
 

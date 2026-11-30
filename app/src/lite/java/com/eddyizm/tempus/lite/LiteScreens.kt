@@ -320,95 +320,7 @@ private fun localSuggestions(q: String): List<SearchSuggest.S> {
     return artists + songs
 }
 
-// ------------------------------------------------------------------------------------------ Library
-
-class LiteLibraryFragment : LiteFragment() {
-    @Composable
-    override fun Screen() {
-        var playlists by remember { mutableStateOf<List<DriftSpotify.Followed>>(emptyList()) }
-        var artists by remember { mutableStateOf<List<DriftSpotify.Entry>>(emptyList()) }
-        var saved by remember { mutableStateOf<List<LiteTracks.T>>(emptyList()) }
-        var liked by remember { mutableStateOf<List<LiteTracks.T>>(emptyList()) }
-        var showAllLiked by remember { mutableStateOf(false) }
-        var discover by remember { mutableStateOf<List<LiteCatalog.ArtistHit>>(emptyList()) }
-        var discoverOpen by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { discover = withContext(Dispatchers.IO) { LiteCatalog.discover() } }
-        if (discoverOpen) {
-            androidx.compose.runtime.DisposableEffect(Unit) {
-                val cb = object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() { discoverOpen = false } }
-                requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, cb)
-                onDispose { cb.remove() }
-            }
-            DiscoverGrid(discover, back = { discoverOpen = false; artists = LiteCatalog.followedArtists() }) { a -> open("dzartist:${a.id}", a.name, a.picture) }
-            return
-        }
-        LaunchedEffect(Unit) {
-            withContext(Dispatchers.IO) {
-                liked = LiteTracks.liked()
-                playlists = LiteCatalog.followed()
-                artists = LiteCatalog.followedArtists()
-                saved = LiteTracks.downloaded()
-            }
-        }
-        LazyColumn(Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
-            item {
-                Row(Modifier.statusBarsPadding().padding(start = 16.dp, top = 12.dp, end = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.lite_library), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                    SettingsButton()
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Section(stringResource(R.string.lite_liked) + if (liked.isNotEmpty()) " · ${liked.size}" else "") }
-                    if (liked.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(50)).background(LAcc).clickable { play(liked.map { it.id }, 0) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.lite_play_button), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                }
-                if (liked.isEmpty()) Hint(stringResource(R.string.lite_no_tracks))
-            }
-            val likedShown = if (showAllLiked) liked else liked.take(5)
-            itemsIndexed(likedShown, key = { _, t -> "liked:" + t.id }) { i, t ->
-                var menu by remember { mutableStateOf(false) }
-                if (menu) LiteTrackMenu(t.id, actions, { menu = false })
-                TrackRow(t.title, t.artist, t.cover, t.duration, offline = LiteTracks.isDownloaded(t.id), onMenu = { menu = true }) { play(liked.map { it.id }, i) }
-            }
-            if (liked.size > 5 && !showAllLiked) item {
-                Text(stringResource(R.string.lite_show_all, liked.size), color = LLo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { showAllLiked = true }.padding(horizontal = 16.dp, vertical = 10.dp))
-            }
-            item {
-                Section(stringResource(R.string.lite_playlists))
-                // your own playlists first, then saved charts/albums/playlists
-                val own = remember { LitePlaylists.all() }
-                if (playlists.isEmpty() && own.isEmpty()) Hint(stringResource(R.string.lite_no_saved_playlists))
-                else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(own) { p ->
-                        val cover = p.tracks.firstNotNullOfOrNull { LiteTracks.get(it)?.cover }
-                        SpotifyCard(DriftSpotify.Entry("local:" + p.id, "", p.name, cover, p.tracks.size,
-                            sub = pluralStringResource(R.plurals.lite_tracks, p.tracks.size, p.tracks.size))) { openPlaylist(p.id) }
-                    }
-                    items(playlists) { f -> SpotifyCard(f.entry, hasNew = f.hasNew) { open(f.entry.id, f.entry.name, f.entry.cover) } }
-                }
-            }
-            item {
-                Section(stringResource(R.string.lite_artists))
-                if (artists.isEmpty()) Hint(stringResource(R.string.lite_no_artists))
-                else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(artists) { a -> ArtistCircle(a.name, a.cover) { open(a.id, a.name, a.cover) } }
-                }
-            }
-            if (discover.isNotEmpty()) item {
-                Row(Modifier.fillMaxWidth().clickable { discoverOpen = true }.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Section(stringResource(R.string.lite_discover_artists)) }
-                    Text(stringResource(R.string.lite_see_more), color = LLo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(discover.take(15)) { a -> ArtistCircle(a.name, a.picture) { open("dzartist:${a.id}", a.name, a.picture) } }
-                }
-            }
-
-        }
-    }
-}
+// Library: see LiteLibrary.kt
 
 // ------------------------------------------------------------------------------------------ shared pieces
 
@@ -912,7 +824,7 @@ fun SettingsButton() {
 
 /** Discover: artist grid; tap = page, green circle = follow (as at first launch). */
 @Composable
-private fun DiscoverGrid(list: List<LiteCatalog.ArtistHit>, back: () -> Unit, open: (LiteCatalog.ArtistHit) -> Unit) {
+internal fun DiscoverGrid(list: List<LiteCatalog.ArtistHit>, back: () -> Unit, open: (LiteCatalog.ArtistHit) -> Unit) {
     val followed = remember { androidx.compose.runtime.mutableStateListOf<Long>() }
     val scope = rememberCoroutineScope()
     LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().background(LBg), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),

@@ -11,4 +11,26 @@
         android:icon="@drawable/ic_playlist_add"
         android:id="@+id/action_add_to_playlist"
         android:title="@string/player_overflow_menu_add_to_playlist" />
+
+    <!-- Drift: moved here from the buttons over the cover -->
+    <item
+        android:icon="@drawable/ic_file_download"
+        android:id="@+id/action_download_song"
+        android:title="@string/menu_download_label" />
+
+    <item
+        android:icon="@drawable/ic_mix_from_here"
+        android:id="@+id/action_instant_mix"
+        android:title="@string/song_bottom_sheet_instant_mix" />
+
+    <!-- Drift: moved here from the top of the player (phone, portrait) -->
+    <item
+        android:icon="@drawable/ds_speed"
+        android:id="@+id/action_playback_speed"
+        android:title="@string/drift_player_speed" />
+
+    <item
+        android:icon="@drawable/ic_info_stream"
+        android:id="@+id/action_track_info"
+        android:title="@string/drift_player_track_info" />
 </menu>

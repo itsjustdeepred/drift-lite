@@ -2,4 +2,8 @@
 <resources>
     <string name="drift_player_sleep_timer">Timer di spegnimento</string>
     <string name="drift_player_queue">Coda</string>
+    <string name="drift_player_close">Chiudi il player</string>
+    <string name="drift_player_from_album">Dall\'album</string>
+    <string name="drift_player_speed">Velocità di riproduzione</string>
+    <string name="drift_player_track_info">Informazioni brano</string>
 </resources>
