@@ -21,7 +21,8 @@ class UpnpRouteProvider(
     // Both name the device, since the framework selects the new route before unselecting the old.
     interface SelectionListener {
         fun onRendererSelected(device: UpnpDevice)
-        fun onRendererUnselected(device: UpnpDevice)
+        /** [reason] is MediaRouter's: UNSELECT_REASON_ROUTE_CHANGED when the user picked another output. */
+        fun onRendererUnselected(device: UpnpDevice, reason: Int)
     }
 
     var selectionListener: SelectionListener? = null
@@ -185,7 +186,7 @@ class UpnpRouteProvider(
 
             override fun onUnselect(reason: Int) {
                 selectedRoutes -= routeId
-                selectionListener?.onRendererUnselected(device)
+                selectionListener?.onRendererUnselected(device, reason)
             }
 
             override fun onRelease() {

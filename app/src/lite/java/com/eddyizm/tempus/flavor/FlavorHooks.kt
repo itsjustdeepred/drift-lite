@@ -15,9 +15,9 @@ import com.eddyizm.tempus.lite.LiteCatalog
 import com.eddyizm.tempus.lite.LiteLastFm
 import com.eddyizm.tempus.lite.LiteLyrics
 import com.eddyizm.tempus.lite.LitePlaylistPickerDialog
-import com.eddyizm.tempus.lite.LiteStreamServer
+import com.eddyizm.tempus.helper.SpeakerRelay
 import com.eddyizm.tempus.lite.LiteTracks
-import com.eddyizm.tempus.lite.LiteYouTube
+import com.eddyizm.tempus.helper.YouTubeMusic
 import com.eddyizm.tempus.subsonic.models.Child
 import com.eddyizm.tempus.ui.fragment.DriftSpotifyPlaylistFragment
 import com.google.gson.JsonElement
@@ -35,18 +35,23 @@ object FlavorHooks {
     @JvmStatic fun isPhoneTrackLiked(id: String): Boolean = LiteTracks.isLiked(id)
     @JvmStatic fun setPhoneTrackLiked(id: String, liked: Boolean) = LiteTracks.setLiked(id, liked)
 
+    /** Saves phone songs offline; returns how many were not already saved or on their way. */
+    @JvmStatic fun savePhoneTracks(ids: List<String>): Int = com.eddyizm.tempus.lite.LiteDownloads.enqueue(ids.filter { LiteTracks.isLite(it) })
+
     /** URL a network speaker can play for a phone song (relayed by the phone). */
-    @JvmStatic fun speakerUrl(id: String): String? = LiteStreamServer.urlFor(id)
+    @JvmStatic fun speakerUrl(id: String): String? {
+        if (!LiteTracks.isLite(id)) return null
+        SpeakerRelay.resolver = { key, fresh -> LiteTracks.audioFor(LiteTracks.PREFIX + key, fresh, preferAac = true) }
+        return SpeakerRelay.urlFor(id.removePrefix(LiteTracks.PREFIX))
+    }
     /** The speaker session is over: stop relaying (not called by the shared code yet). */
-    @JvmStatic fun stopSpeakerServer() = LiteStreamServer.stop()
+    @JvmStatic fun stopSpeakerServer() = SpeakerRelay.stop()
 
     /** The player's source for phone songs: the real YouTube URL is resolved only when the track opens. */
     @JvmStatic fun mediaSource(item: MediaItem): MediaSource? {
         if (item.localConfiguration?.uri?.scheme != LiteTracks.SCHEME) return null
-        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setUserAgent(LiteYouTube.UA).setAllowCrossProtocolRedirects(true)
-        val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(http) { spec -> spec.withUri(LiteTracks.resolve(spec.uri)) }
-        return ProgressiveMediaSource.Factory(resolving, DefaultExtractorsFactory()).createMediaSource(item)
+        val source = com.eddyizm.tempus.helper.YouTubeDataSource.Factory(LiteTracks::resolve)
+        return ProgressiveMediaSource.Factory(source, DefaultExtractorsFactory()).createMediaSource(item)
     }
 
     /** Synced lyrics straight from LRCLIB (blocking). */
@@ -92,6 +97,7 @@ object FlavorHooks {
     /** Back in the app: an update waiting for the "install unknown apps" permission continues. */
     @JvmStatic fun onResume(activity: Activity) = com.eddyizm.tempus.helper.AppUpdater.resumePending(activity)
     /** After the daily refresh of followed playlists. */
+    @JvmStatic fun openFromNotification(activity: com.eddyizm.tempus.ui.activity.MainActivity, intent: android.content.Intent?): Boolean = false
     @JvmStatic fun afterDailySync(context: android.content.Context) = Unit
 
     /** Android Auto: no personal mixes without a server. */

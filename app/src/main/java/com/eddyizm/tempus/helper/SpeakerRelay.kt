@@ -1,4 +1,4 @@
-package com.eddyizm.tempus.lite
+package com.eddyizm.tempus.helper
 
 import android.util.Log
 import java.io.BufferedReader
@@ -11,21 +11,26 @@ import java.net.Socket
 import java.util.concurrent.Executors
 
 /**
- * Drift Lite: a tiny HTTP server on the local network, so speakers (Sonos, DLNA) can play YouTube songs.
- * The speaker asks for http://<phone>:<port>/t/<id>?format=m4a; the phone resolves the AAC stream
+ * A tiny HTTP server on the local network, so speakers (Sonos, DLNA) can play YouTube songs.
+ * The speaker asks for http://<phone>:<port>/t/<key>?format=m4a; the phone resolves the AAC stream
  * (Sonos does not play Opus) and relays it, forwarding Range requests so seeking works.
  */
-object LiteStreamServer {
-    private const val TAG = "LiteStreamServer"
+object SpeakerRelay {
+    private const val TAG = "SpeakerRelay"
     @Volatile private var socket: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool()
+    private val KEY = Regex("[0-9A-Za-z_-]{1,40}")
 
-    /** Address a renderer on the LAN can fetch for this song, or null without a LAN address. */
+    /** Finds the AAC stream for a key (blocking); each app sets it before the first [urlFor]. */
+    @Volatile var resolver: (key: String, fresh: Boolean) -> YouTubeMusic.Audio? = { _, _ -> null }
+
+    /** Address a renderer on the LAN can fetch for the song [key], or null without a LAN address. */
     @JvmStatic
-    fun urlFor(id: String): String? {
+    fun urlFor(key: String): String? {
+        if (!key.matches(KEY)) return null
         val addr = lanAddress() ?: return null
         val port = ensureStarted(addr) ?: return null
-        return "http://${addr.hostAddress}:$port/t/${id.removePrefix(LiteTracks.PREFIX)}?format=m4a"
+        return "http://${addr.hostAddress}:$port/t/$key?format=m4a"
     }
 
     /** Stops listening (speaker session over, app closing). The next [urlFor] starts it again on a new port. */
@@ -47,7 +52,7 @@ object LiteStreamServer {
         return try {
             val s = runCatching { ServerSocket(0, 50, addr) }.getOrElse { Log.w(TAG, "bind $addr", it); ServerSocket(0) }
             socket = s
-            Thread({ acceptLoop(s) }, "lite-stream").apply { isDaemon = true }.start()
+            Thread({ acceptLoop(s) }, "speaker-relay").apply { isDaemon = true }.start()
             s.localPort
         } catch (e: Exception) { Log.w(TAG, "start", e); null }
     }
@@ -78,13 +83,21 @@ object LiteStreamServer {
         val path = parts.getOrNull(1)?.substringBefore('?') ?: return
         val out = c.getOutputStream()
         val key = path.removePrefix("/t/")
-        val audio = if (path.startsWith("/t/") && key.matches(Regex("[0-9a-f]{8,40}"))) LiteTracks.audioFor(LiteTracks.PREFIX + key, preferAac = true) else null
-        if (audio == null) {
+        // YouTube refuses some addresses from the start: another one for the same song usually works
+        var audio: YouTubeMusic.Audio? = null
+        var answer: okhttp3.Response? = null
+        if (path.startsWith("/t/") && key.matches(KEY)) for (attempt in 0 until YouTubeMusic.ATTEMPTS) {
+            audio = resolver(key, attempt > 0) ?: break
+            answer?.close()
+            answer = YouTubeMusic.http.newCall(okhttp3.Request.Builder().url(audio.url).header("User-Agent", YouTubeMusic.UA)
+                .apply { headers["range"]?.let { header("Range", it) } }.build()).execute()
+            if (!YouTubeMusic.isRefusal(answer.code)) break
+        }
+        if (audio == null || answer == null) {
+            answer?.close()
             out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); out.flush(); return
         }
-        val upstream = okhttp3.Request.Builder().url(audio.url).header("User-Agent", LiteYouTube.UA)
-            .apply { headers["range"]?.let { header("Range", it) } }.build()
-        LiteYouTube.http.newCall(upstream).execute().use { r ->
+        answer.use { r ->
             val sb = StringBuilder("HTTP/1.1 ${r.code} ${if (r.code == 206) "Partial Content" else "OK"}\r\n")
             sb.append("Content-Type: ").append(audio.mime).append("\r\n")
             sb.append("Accept-Ranges: bytes\r\n")

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -106,6 +107,8 @@ class LiteForYouFragment : LiteFragment() {
                 item {
                     Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { Section(stringResource(R.string.lite_fy_tracks)) }
+                        RoundAction(R.drawable.ic_shuffle, stringResource(R.string.lite_shuffle)) { play(d.tracks.map { it.id }.shuffled(), 0) }
+                        Spacer(Modifier.width(8.dp))
                         Box(Modifier.clip(RoundedCornerShape(50)).background(LAcc).clickable { play(d.tracks.map { it.id }, 0) }
                             .padding(horizontal = 16.dp, vertical = 8.dp)) { Text(stringResource(R.string.lite_play_button), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }

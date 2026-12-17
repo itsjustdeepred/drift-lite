@@ -1,5 +1,7 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.YouTubeMusic
+
 import com.eddyizm.tempus.helper.TextMatch
 
 import android.net.Uri
@@ -156,7 +158,7 @@ object LiteTracks {
         val old = map[id]
         if (old == null || (old.cover == null && cover != null) || (old.videoId == null && videoId != null)) {
             map[id] = T(id, title, artist, if (duration > 0) duration else old?.duration ?: 0, cover ?: old?.cover, old?.videoId ?: videoId, old?.file,
-                if (old?.videoId != null) old.algo else if (videoId != null) LiteYouTube.FIND_VERSION else 0,
+                if (old?.videoId != null) old.algo else if (videoId != null) YouTubeMusic.FIND_VERSION else 0,
                 old?.liked ?: 0, old?.plays ?: 0, old?.lastPlay ?: 0, System.currentTimeMillis())
             persist()
         } else touch(old)
@@ -219,28 +221,22 @@ object LiteTracks {
         return Uri.Builder().scheme(SCHEME).authority(id.removePrefix(PREFIX)).build()
     }
 
-    /** From ytm://hash to the real stream address (blocking, on the player thread). */
-    @JvmStatic
-    fun resolve(uri: Uri, fresh: Boolean = false): Uri {
-        val id = PREFIX + uri.authority
-        val a = audioFor(id, fresh) ?: throw java.io.IOException("Track not found on YouTube")
-        return Uri.parse(a.url)
-    }
+    /** From ytm://hash to the real stream (blocking, on the player thread). */
+    fun resolve(uri: Uri, fresh: Boolean, itag: Int): YouTubeMusic.Audio? = audioFor(PREFIX + uri.authority, fresh, itag = itag)
 
     private fun videoFor(t: T): String? {
         // already saved offline: keep that file; otherwise search again if the rule changed
-        t.videoId?.let { if (t.algo >= LiteYouTube.FIND_VERSION || t.file != null) return it }
-        val v = LiteYouTube.find(t.title, t.artist, t.duration) ?: return null
+        t.videoId?.let { if (!YouTubeMusic.isUnavailable(it) && (t.algo >= YouTubeMusic.FIND_VERSION || t.file != null)) return it }
+        val v = YouTubeMusic.find(t.title, t.artist, t.duration) ?: return null
         t.videoId = v
-        t.algo = LiteYouTube.FIND_VERSION
+        t.algo = YouTubeMusic.FIND_VERSION
         persist()
         return v
     }
 
-    fun audioFor(id: String, fresh: Boolean = false, preferAac: Boolean = false): LiteYouTube.Audio? {
+    fun audioFor(id: String, fresh: Boolean = false, preferAac: Boolean = false, itag: Int = 0): YouTubeMusic.Audio? {
         val t = map[id] ?: return null
-        val v = videoFor(t) ?: return null
-        return LiteYouTube.audio(v, fresh, preferAac)
+        return YouTubeMusic.audioOf({ videoFor(t) }, fresh, preferAac, itag)
     }
 
     private val prefetcher = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -257,7 +253,10 @@ object LiteTracks {
             .map { player.getMediaItemAt(it).mediaId }
             .filter { isLite(it) && !isDownloaded(it) && prefetched.add(it) }
         if (prefetched.size > 200) synchronized(prefetched) { prefetched.clear() }
-        ids.forEach { id -> prefetcher.execute { runCatching { audioFor(id) } } }
+        ids.forEach { id -> prefetcher.execute {
+            // not found or no network: tried again at the next song change
+            if (runCatching { YouTubeMusic.working { fresh -> audioFor(id, fresh) } }.getOrNull() == null) prefetched.remove(id)
+        } }
     }
 
     /** true if the song has a matching video (searches for it if needed). */
@@ -280,44 +279,22 @@ object LiteTracks {
     fun download(id: String, cancelled: () -> Boolean = { false }, progress: (Float) -> Unit): Boolean {
         if (isDownloaded(id)) return true
         val t = map[id] ?: return false
-        repeat(2) { attempt ->
-            val a = audioFor(id, fresh = attempt > 0) ?: return false
-            val out = File(musicDir, safe("${t.artist} - ${t.title}") + "." + a.ext)
-            val part = File(out.path + ".part")
-            try {
-                LiteYouTube.http.newCall(okhttp3.Request.Builder().url(a.url).header("User-Agent", LiteYouTube.UA).build()).execute().use { r ->
-                    if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-                    val total = r.body.contentLength()
-                    var done = 0L
-                    var last = 0L
-                    r.body.byteStream().use { input ->
-                        part.outputStream().use { o ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                if (cancelled()) throw java.io.InterruptedIOException("cancelled")
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                o.write(buf, 0, n)
-                                done += n
-                                if (total > 0 && done - last > 128 * 1024) { last = done; progress(done * 100f / total) }
-                            }
-                        }
-                    }
-                }
-                if (!part.renameTo(out)) { part.delete(); return false }
-                t.file = out.path
-                map[id]?.file = out.path  // the entry may have been replaced by register() meanwhile
-                downloadedAt[id] = out.lastModified()
-                persist(); flush()
-                progress(100f)
-                return true
-            } catch (e: Exception) {
-                Log.w(TAG, "download $id", e)
-                part.delete()
-                if (cancelled()) return false
-            }
+        val part = File(musicDir, safe(id) + ".part")
+        try {
+            val a = YouTubeMusic.save(part, cancelled, progress) { fresh, itag -> audioFor(id, fresh, itag = itag) }
+            val out = File(musicDir, safe("${t.artist} - ${t.title}") + "." + (a?.ext ?: ""))
+            if (a == null || !part.renameTo(out)) { part.delete(); return false }
+            t.file = out.path
+            map[id]?.file = out.path  // the entry may have been replaced by register() meanwhile
+            downloadedAt[id] = out.lastModified()
+            persist(); flush()
+            progress(100f)
+            return true
+        } catch (e: Exception) {
+            Log.w(TAG, "download $id", e)
+            part.delete()
+            return false
         }
-        return false
     }
 
     fun delete(id: String) {

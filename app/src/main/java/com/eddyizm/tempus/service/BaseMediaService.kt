@@ -6,12 +6,14 @@ import android.app.PendingIntent.FLAG_UPDATE_CURRENT
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
@@ -52,6 +54,9 @@ import com.eddyizm.tempus.upnp.UpnpRoutesGate
 import com.eddyizm.tempus.ui.activity.MainActivity
 import com.eddyizm.tempus.util.*
 import com.eddyizm.tempus.util.SleepTimerManager
+import com.eddyizm.tempus.widget.WidgetPartialUpdater
+import com.eddyizm.tempus.widget.WidgetRefresh
+import com.eddyizm.tempus.widget.WidgetState
 import com.eddyizm.tempus.widget.WidgetUpdateManager
 import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
@@ -94,6 +99,8 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
     private val parametricEqProcessor = ParametricEqAudioProcessor()
     private val widgetUpdateHandler = Handler(Looper.getMainLooper())
     private var widgetUpdateScheduled = false
+    private var lastWidgetFullUpdateAt = 0L
+    private val powerManager by lazy { getSystemService(PowerManager::class.java) }
     // Set in onDestroy. restorePlayerFromQueue maps the saved queue on a background thread and
     // posts the player calls back to this handler; if the service is destroyed mid map (the app
     // swiped away during launch), that post must not touch the now released player.
@@ -114,7 +121,7 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
                 lastResumeSaveAt = now
                 MediaManager.setResumePoint(player.currentMediaItem, player.currentPosition)
             }
-            updateWidget(player)
+            tickWidget(player, now)
             widgetUpdateHandler.postDelayed(this, WIDGET_UPDATE_INTERVAL_MS)
         }
     }
@@ -346,6 +353,33 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
     private var restartableUntilMs = 0L
     private val restartAfterErrorWindowMs = 60_000L
 
+    private var failedPhoneTrack: String? = null
+    private var failedPhoneTrackMs = 0L
+    private var phoneTracksSkipped = 0
+
+    /**
+     * A YouTube song that fails gets one more try, then the queue goes on with the next one instead of
+     * stopping. Without a network, or after a few songs in a row, it stops as usual. True if handled.
+     */
+    private fun retryOrSkipPhoneTrack(player: Player, now: Long): Boolean {
+        val id = player.currentMediaItem?.mediaId ?: return false
+        if (NetworkUtil.isOffline()) return false
+        val again = id == failedPhoneTrack && now - failedPhoneTrackMs < restartAfterErrorWindowMs
+        failedPhoneTrack = id
+        failedPhoneTrackMs = now
+        if (!again) {
+            player.prepare()
+            return true
+        }
+        if (!player.hasNextMediaItem() || phoneTracksSkipped >= MAX_PHONE_TRACKS_SKIPPED) return false
+        phoneTracksSkipped++
+        android.widget.Toast.makeText(applicationContext, getString(com.eddyizm.tempus.R.string.drift_track_skipped, player.mediaMetadata.title ?: ""),
+            android.widget.Toast.LENGTH_SHORT).show()
+        player.seekToNextMediaItem()
+        player.prepare()
+        return true
+    }
+
     fun initializePlayerListener(player: Player) {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -362,7 +396,10 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
                     }
                 }
 
+                // Songs from YouTube: the source already tried several addresses
+                val phoneTrack = player !is UpnpPlayer && com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(player.currentMediaItem?.mediaId)
                 val recoverable = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> phoneTrack
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
                     PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> true
@@ -372,6 +409,7 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
                 restartableUntilMs = now + restartAfterErrorWindowMs
                 if (!recoverable) return
                 networkCallback.recheckAfterPlayerError()
+                if (phoneTrack && !stoppedSinceError && retryOrSkipPhoneTrack(player, now)) return
 
                 if (!stoppedSinceError && now - lastPlayerErrorRecoveryMs >= playerErrorRecoveryThrottleMs) {
                     lastPlayerErrorRecoveryMs = now
@@ -625,6 +663,7 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
                 Log.d(TAG, "onPlaybackStateChanged")
                 super.onPlaybackStateChanged(playbackState)
                 if (playbackState != Player.STATE_IDLE) stoppedSinceError = false
+                if (playbackState == Player.STATE_READY) phoneTracksSkipped = 0
                 if (!player.hasNextMediaItem() && playbackState == Player.STATE_ENDED) {
                     if (player.mediaMetadata.extras?.getString("type") == Constants.MEDIA_TYPE_MUSIC) {
                         MediaManager.scrobble(player.currentMediaItem, true)
@@ -644,7 +683,10 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
             ) {
                 Log.d(TAG, "onPositionDiscontinuity reason=$reason old=${oldPosition.mediaItemIndex} new=${newPosition.mediaItemIndex}")
                 super.onPositionDiscontinuity(oldPosition, newPosition, reason)
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) scheduleQueueSync()
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    scheduleQueueSync()
+                    updateWidgetTiming(player)
+                }
                 // Save the resume point of the track we're leaving whenever we move to a
                 // different track, so coming back to it later resumes where it was. (Pause
                 // is handled separately in onIsPlayingChanged; this covers switching tracks
@@ -700,10 +742,12 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 Preferences.setShuffleModeEnabled(shuffleModeEnabled)
+                updateWidgetSecondaryControls(player)
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
                 Preferences.setRepeatMode(repeatMode)
+                updateWidgetSecondaryControls(player)
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -828,13 +872,15 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
                 previous?.release()
             }
 
-            override fun onRendererUnselected(device: UpnpDevice) {
+            override fun onRendererUnselected(device: UpnpDevice, reason: Int) {
                 val player = upnpPlayer ?: return
                 if (player.device != device) return
                 upnpPlayer = null
                 setPlayer(player, exoplayer)
-                // Paused, as when Bluetooth headphones drop, so ending the cast does not start the phone's speaker.
-                exoplayer.playWhenReady = false
+                // Picking "This phone" carries on there, as a hand-over should. A disconnect, a speaker lost or the
+                // session ending pauses instead, as when Bluetooth headphones drop, so the phone's speaker never
+                // starts by itself.
+                if (reason != MediaRouter.UNSELECT_REASON_ROUTE_CHANGED) exoplayer.playWhenReady = false
                 player.release()
             }
         }
@@ -920,6 +966,7 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
 
     override fun onCreate() {
         super.onCreate()
+        WidgetPartialUpdater.rememberConfiguration(resources.configuration)
 
         playerInitHook()
         initializeEqualizer()
@@ -932,6 +979,15 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
 
     override fun onGetSession(controllerInfo: ControllerInfo): MediaLibrarySession {
         return mediaLibrarySession
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        when (WidgetPartialUpdater.refreshAfterConfigurationChange(this, newConfig)) {
+            WidgetRefresh.FULL -> updateWidget(mediaLibrarySession.player)
+            WidgetRefresh.SECONDARY_CONTROLS -> updateWidgetSecondaryControls(mediaLibrarySession.player)
+            WidgetRefresh.NONE -> Unit
+        }
     }
 
     override fun onDestroy() {
@@ -1094,7 +1150,20 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
     }
 
+    private fun tickWidget(player: Player, now: Long) {
+        if (!powerManager.isInteractive) return
+        val coverId = player.currentMediaItem?.mediaMetadata?.extras?.getString("coverArtId")
+        if (now - lastWidgetFullUpdateAt >= WIDGET_COVER_RETRY_MS &&
+            WidgetState.needsCover(coverId) && WidgetPartialUpdater.hasWidgets(this)
+        ) {
+            updateWidget(player)
+        } else {
+            updateWidgetTiming(player)
+        }
+    }
+
     private fun updateWidget(player: Player) {
+        lastWidgetFullUpdateAt = SystemClock.elapsedRealtime()
         val mi = player.currentMediaItem
         val title = mi?.mediaMetadata?.title?.toString()
             ?: mi?.mediaMetadata?.extras?.getString("title")
@@ -1125,8 +1194,22 @@ open class BaseMediaService : MediaLibraryService(), MediaManager.QueueTarget {
             duration,
             songLink,
             albumLink,
-            artistLink
+            artistLink,
+            WidgetState.version(),
+            WidgetState.version()
         )
+    }
+
+    private fun updateWidgetTiming(player: Player) {
+        val position = player.currentPosition.takeIf { it != C.TIME_UNSET } ?: 0L
+        val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        WidgetState.setTiming(position, duration)
+        WidgetPartialUpdater.updateTiming(this, position, duration)
+    }
+
+    private fun updateWidgetSecondaryControls(player: Player) {
+        WidgetState.setSecondaryControls(player.shuffleModeEnabled, player.repeatMode)
+        WidgetPartialUpdater.updateSecondaryControls(this, player.shuffleModeEnabled, player.repeatMode)
     }
 
     private fun scheduleQueueSync() {
@@ -1435,6 +1518,8 @@ private const val QUEUE_SYNC_DEBOUNCE_MS = 2000L
 // Delay after the last skip/seek/play before saving; each new trigger restarts it,
 // so skipping several songs in quick succession causes only one save.
 private const val WIDGET_UPDATE_INTERVAL_MS = 1000L
+private const val MAX_PHONE_TRACKS_SKIPPED = 3
+private const val WIDGET_COVER_RETRY_MS = 10_000L
 // How often to re-persist the resume point (and server bookmark) during playback, so a
 // force-close or stop mid-playback still lands within a few seconds of where you were.
 private const val RESUME_SAVE_INTERVAL_MS = 15000L

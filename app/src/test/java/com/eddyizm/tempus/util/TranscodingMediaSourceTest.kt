@@ -100,4 +100,23 @@ class TranscodingMediaSourceTest {
         verify(factory.base.source, times(2)).createPeriod(any(), any(), any())
         verify(factory.seekChild.source, times(1)).createPeriod(any(), any(), any())
     }
+
+    // The server starts a transcode on a whole second: samples are stamped from there, or the bar
+    // and the lyrics run up to a second ahead of the sound.
+    @Test
+    fun samplesAfterASeekAreStampedFromTheWholeSecondTheServerStartsAt() = withAndroidLooper {
+        val factory = Factory()
+        val source = prepared(factory)
+        val period = source.createPeriod(periodId, allocator, 0)
+        period.prepare(mock<MediaPeriod.Callback>(), 0)
+        whenever(factory.base.period.getAdjustedSeekPositionUs(any(), any<SeekParameters>())).thenReturn(0L)
+        mockStatic(MusicUtil::class.java).use { music ->
+            music.`when`<Uri> { MusicUtil.getStreamUri(any(), any()) }.thenReturn(mock<Uri>())
+            assertEquals(63_640_000L, period.seekToUs(63_640_000L))
+            music.verify { MusicUtil.getStreamUri("song-1", 63) }
+        }
+        (period as MediaPeriod.Callback).onPrepared(factory.seekChild.period)
+        whenever(factory.seekChild.period.bufferedPositionUs).thenReturn(2_000_000L)
+        assertEquals(65_000_000L, period.bufferedPositionUs)
+    }
 }

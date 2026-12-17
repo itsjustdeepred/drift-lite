@@ -1,5 +1,7 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.YouTubeMusic
+
 import com.eddyizm.tempus.helper.writeTextAtomic
 import com.eddyizm.tempus.helper.TextMatch
 
@@ -27,7 +29,7 @@ import kotlin.math.abs
 object LiteCatalog {
     private const val TAG = "LiteCatalog"
     private const val MAX_TRACKS = 100
-    private val http get() = LiteYouTube.http
+    private val http get() = YouTubeMusic.http
     private val gson = Gson()
     private val ctx get() = App.getContext()
     private val dir get() = File(ctx.filesDir, "lite").apply { mkdirs() }

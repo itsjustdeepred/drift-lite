@@ -1,6 +1,5 @@
-package com.eddyizm.tempus.lite
+package com.eddyizm.tempus.helper
 
-import com.eddyizm.tempus.helper.TextMatch
 
 import android.util.Log
 import okhttp3.OkHttpClient
@@ -10,6 +9,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
@@ -21,11 +21,12 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
- * Drift Lite: YouTube Music from the phone, no server (NewPipeExtractor). Looks the song up among YouTube
+ * YouTube Music from the phone, no server (NewPipeExtractor): Drift Lite plays everything from it, Drift the songs
+ * you do not have yet. Looks the song up among YouTube
  * Music "songs" and returns the audio stream URL. All blocking: never on the main thread.
  */
-object LiteYouTube {
-    private const val TAG = "LiteYouTube"
+object YouTubeMusic {
+    private const val TAG = "YouTubeMusic"
     const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
     val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
@@ -53,7 +54,92 @@ object LiteYouTube {
         }
     }
 
-    data class Audio(val url: String, val ext: String, val mime: String, val bitrate: Int)
+    data class Audio(val url: String, val ext: String, val mime: String, val bitrate: Int, val itag: Int = 0)
+
+    /** Addresses tried for one song before giving up (each new one fails about one time in five). */
+    const val ATTEMPTS = 6
+
+    /** YouTube refuses the address itself: another one for the same song may work. */
+    fun isRefusal(code: Int) = code == 403 || code == 404 || code == 410
+
+    /** Videos YouTube will not give us (made for kids, removed, blocked here) in this run: another one is searched. */
+    private val unavailable = ConcurrentHashMap.newKeySet<String>()
+    fun isUnavailable(videoId: String) = videoId in unavailable
+
+    /** Stream of a song, moving on to the next matching video when one is not available. [videoFor] skips those. */
+    fun audioOf(videoFor: () -> String?, fresh: Boolean, preferAac: Boolean, itag: Int = 0): Audio? {
+        repeat(3) {
+            val v = videoFor() ?: return null
+            audio(v, fresh, preferAac, itag)?.let { return it }
+            if (!isUnavailable(v)) return null
+        }
+        return null
+    }
+
+    /**
+     * Checks the address and asks for another while YouTube refuses it, for prefetching. The whole song is
+     * requested and dropped at once: a refused address still gives its first megabyte, so a small request passes.
+     */
+    fun working(get: (fresh: Boolean) -> Audio?): Audio? {
+        for (attempt in 0 until ATTEMPTS) {
+            val a = get(attempt > 0) ?: return null
+            val code = http.newCall(okhttp3.Request.Builder().url(a.url).header("User-Agent", UA).header("Range", "bytes=0-").build())
+                .execute().use { it.code }
+            if (!isRefusal(code)) return a
+        }
+        return null
+    }
+
+    /** A piece of a song: small enough that YouTube sends it at full speed. */
+    private const val PIECE = 512 * 1024L
+
+    /**
+     * Saves a song to [file] piece by piece. Asked for the whole song at once, YouTube sends it slowly and often
+     * cuts the connection; and some addresses stop after the first megabyte. After a failure it goes on from
+     * where it was with a new address for the same format. Returns the stream saved, or null if it gave up.
+     */
+    fun save(file: java.io.File, cancelled: () -> Boolean, progress: (Float) -> Unit, get: (fresh: Boolean, itag: Int) -> Audio?): Audio? {
+        var audio = get(false, 0) ?: return null
+        var done = 0L
+        var total = -1L
+        var failures = 0
+        java.io.RandomAccessFile(file, "rw").use { out ->
+            out.setLength(0)
+            while (total < 0 || done < total) {
+                if (cancelled()) return null
+                try {
+                    val req = okhttp3.Request.Builder().url(audio.url).header("User-Agent", UA)
+                        .header("Range", "bytes=$done-${done + PIECE - 1}").build()
+                    http.newCall(req).execute().use { r ->
+                        if (r.code != 206) throw java.io.IOException("HTTP ${r.code}")
+                        val size = r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: throw java.io.IOException("no size")
+                        if (total >= 0 && size != total) done = 0L.also { total = -1 } // not the same file any more: from the start
+                        else {
+                            total = size
+                            out.seek(done)
+                            val buf = ByteArray(64 * 1024)
+                            r.body.byteStream().use { input ->
+                                while (true) {
+                                    if (cancelled()) return null
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    out.write(buf, 0, n)
+                                    done += n
+                                    failures = 0
+                                }
+                            }
+                            progress(done * 100f / total)
+                        }
+                    }
+                } catch (e: java.io.IOException) {
+                    if (++failures >= ATTEMPTS) { Log.w(TAG, "save: gave up at $done of $total", e); return null }
+                    Log.w(TAG, "save: $e at $done of $total, going on with another address")
+                    audio = get(true, audio.itag) ?: return null
+                }
+            }
+        }
+        return audio
+    }
 
     private val VIDEO_ID = Regex("""[?&]v=([A-Za-z0-9_-]{11})""")
     private val audioCache = ConcurrentHashMap<String, Pair<Audio, Long>>()
@@ -86,6 +172,8 @@ object LiteYouTube {
             val s = ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
             s.fetchPage()
             return s.initialPage.items.filterIsInstance<StreamInfoItem>().take(12).mapNotNull { i ->
+                val known = VIDEO_ID.find(i.url)?.groupValues?.get(1)
+                if (known != null && isUnavailable(known)) return@mapNotNull null
                 val up = TextMatch.norm(i.uploaderName ?: "")
                 val artistOk = up.isNotEmpty() && a.any { ar -> up == ar || up.contains(ar) || ar.contains(up) }
                 if (!artistOk && a.isNotEmpty()) return@mapNotNull null
@@ -122,18 +210,23 @@ object LiteYouTube {
     /**
      * Best audio stream (usually Opus 160 kbps); the URL expires after a few hours.
      * [preferAac]: the AAC/M4A stream instead, for speakers that do not play Opus (Sonos, most DLNA).
+     * [itag]: only this format (0 = any), to go on with a song already started.
      */
-    fun audio(videoId: String, fresh: Boolean = false, preferAac: Boolean = false): Audio? {
+    fun audio(videoId: String, fresh: Boolean = false, preferAac: Boolean = false, itag: Int = 0): Audio? {
         val key = if (preferAac) "$videoId:aac" else videoId
-        audioCache[key]?.let { (a, t) -> if (!fresh && System.currentTimeMillis() - t < AUDIO_TTL_MS) return a }
+        audioCache[key]?.let { (a, t) -> if (!fresh && (itag == 0 || a.itag == itag) && System.currentTimeMillis() - t < AUDIO_TTL_MS) return a }
         return try {
             init()
             val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
             val all = info.audioStreams.filter { it.content.isNotEmpty() && it.isUrl }
             val pool = if (preferAac) all.filter { it.format?.suffix == "m4a" }.ifEmpty { all } else all
-            val best = pool.maxByOrNull { it.averageBitrate } ?: return null
+            val best = (if (itag != 0) all.firstOrNull { it.itag == itag } else pool.maxByOrNull { it.averageBitrate }) ?: return null
             val f = best.format
-            Audio(best.content, f?.suffix ?: "webm", f?.mimeType ?: "audio/webm", best.averageBitrate).also { cacheAudio(key, it) }
+            Audio(best.content, f?.suffix ?: "webm", f?.mimeType ?: "audio/webm", best.averageBitrate, best.itag).also { cacheAudio(key, it) }
+        } catch (e: ContentNotAvailableException) {
+            Log.w(TAG, "video $videoId not available", e)
+            unavailable.add(videoId)
+            null
         } catch (e: Exception) { Log.w(TAG, "audio $videoId", e); null }
     }
 }

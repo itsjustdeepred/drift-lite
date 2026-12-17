@@ -52,4 +52,12 @@ class UpnpPlayerTest {
             assertEquals(seconds * 1000, UpnpPlayer.asMillis(UpnpPlayer.asClock(seconds * 1000)))
         }
     }
+
+    @Test
+    fun aBarCloseToTheReadingIsEasedIntoItsSecond() {
+        assertEquals(10_400L, UpnpPlayer.easedTowards(10_400, 10_000))
+        assertEquals(10_000L, UpnpPlayer.easedTowards(9_700, 10_000))
+        assertEquals(10_999L, UpnpPlayer.easedTowards(11_300, 10_000))
+        assertEquals(11_300L, UpnpPlayer.easedTowards(11_800, 10_000))
+    }
 }

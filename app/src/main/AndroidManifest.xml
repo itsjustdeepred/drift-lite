@@ -80,7 +80,7 @@
         <activity
             android:name=".ui.login.LoginActivity"
             android:theme="@style/AppTheme"
-            android:exported="true"/>
+            android:exported="false"/>
 
         <activity
             android:name=".ui.crash.CrashActivity"
@@ -100,7 +100,7 @@
 
         <service
             android:name=".service.DownloaderService"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="dataSync">
             <intent-filter>
                 <action android:name="androidx.media3.exoplayer.downloadService.action.RESTART" />

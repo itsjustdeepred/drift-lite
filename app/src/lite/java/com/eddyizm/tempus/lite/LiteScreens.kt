@@ -752,7 +752,11 @@ class LiteOfflineFragment : LiteFragment() {
                         Text(stringResource(R.string.lite_offline), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                         Text(pluralStringResource(R.plurals.lite_tracks, saved.size, saved.size), color = LLo, fontSize = 13.sp)
                     }
-                    if (saved.isNotEmpty()) Pill(stringResource(R.string.lite_play_button), filled = true) { play(saved.map { it.id }, 0) }
+                    if (saved.isNotEmpty()) {
+                        RoundAction(R.drawable.ic_shuffle, stringResource(R.string.lite_shuffle)) { play(saved.map { it.id }.shuffled(), 0) }
+                        Spacer(Modifier.width(8.dp))
+                        Pill(stringResource(R.string.lite_play_button), filled = true) { play(saved.map { it.id }, 0) }
+                    }
                 }
             }
             if (pending.isNotEmpty() || failed.isNotEmpty()) {

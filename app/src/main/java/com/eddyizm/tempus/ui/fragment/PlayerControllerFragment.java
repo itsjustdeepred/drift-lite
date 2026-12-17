@@ -326,6 +326,12 @@ public class PlayerControllerFragment extends Fragment {
     private void downloadCurrentSong() {
         com.eddyizm.tempus.subsonic.models.Child song = playerBottomSheetViewModel.getLiveMedia().getValue();
         if (song == null) return;
+        // Songs from YouTube have no server to download from
+        if (com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(song.getId())) {
+            int started = com.eddyizm.tempus.flavor.FlavorHooks.savePhoneTracks(java.util.Collections.singletonList(song.getId()));
+            Toast.makeText(requireContext(), started > 0 ? R.string.lite_download_started : R.string.lite_already_downloading, Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (Preferences.getDownloadDirectoryUri() == null) {
             com.eddyizm.tempus.util.DownloadUtil.getDownloadTracker(requireContext()).download(
                     com.eddyizm.tempus.util.MappingUtil.mapDownload(song), new com.eddyizm.tempus.model.Download(song));

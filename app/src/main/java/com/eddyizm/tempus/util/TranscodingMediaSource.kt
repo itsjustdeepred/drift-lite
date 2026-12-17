@@ -268,14 +268,17 @@ class TranscodingMediaSource(
 
         private fun reloadSource(positionUs: Long) {
             isReloading = true
-            currentOffsetUs = positionUs
+            // The server starts a transcode on a whole second, so the samples are stamped from there
+            // and the player drops those before the requested position. Stamping them with the
+            // position itself played the audio up to a second behind the bar and the lyrics.
+            val seconds = positionUs / C.MICROS_PER_SECOND
+            currentOffsetUs = seconds * C.MICROS_PER_SECOND
 
             activeWrappers.forEach { it?.childStream = null }
 
             source.releasePeriod(currentPeriod)
             seekChildId?.let { releaseChildSource(it) }
 
-            val seconds = Util.usToMs(positionUs) / 1000
             val newUri = MusicUtil.getStreamUri(mediaItem.mediaId, seconds.toInt())
             val newMediaItem = mediaItem.buildUpon().setUri(newUri).build()
 

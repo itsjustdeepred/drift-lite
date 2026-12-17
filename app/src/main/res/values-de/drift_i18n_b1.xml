@@ -14,7 +14,7 @@
     <string name="drift_search_hint">Was willst du hören?</string>
     <string name="drift_search_nothing_in_library">Nichts in deiner Bibliothek für „%s“</string>
     <string name="drift_search_not_in_library">Nicht in deiner Bibliothek</string>
-    <string name="drift_search_remote_hint">Von Deezer: Lade jetzt den Song oder mit Lidarr das ganze Album</string>
+    <string name="drift_search_remote_hint">Von Deezer: Tippen zum sofort Anhören, der Song kommt dabei in deine Bibliothek. Laden für das ganze Album</string>
     <string name="drift_search_albums_to_download">Alben zum Laden</string>
     <string name="drift_search_album_requested">Album bei Lidarr angefragt</string>
     <string name="drift_search_opt_track">Nur diesen Song</string>

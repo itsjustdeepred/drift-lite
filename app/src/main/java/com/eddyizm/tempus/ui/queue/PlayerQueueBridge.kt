@@ -333,15 +333,19 @@ class PlayerQueueBridge @JvmOverloads constructor(
         com.eddyizm.tempus.flavor.FlavorHooks.showPlaylistPicker(fragment.requireActivity(), songs)
     }
 
-    private fun downloadAll(songs: List<Child>) {
+    private fun downloadAll(all: List<Child>) {
         val context = fragment.context ?: return
-        if (songs.isEmpty()) {
+        if (all.isEmpty()) {
             Toast.makeText(context, R.string.player_queue_empty, Toast.LENGTH_SHORT).show()
             return
         }
+        // Songs from YouTube have no server to download from
+        val (phone, songs) = all.partition { com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(it.id) }
         fragment.viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            var count = 0
-            if (Preferences.getDownloadDirectoryUri() == null) {
+            var count = com.eddyizm.tempus.flavor.FlavorHooks.savePhoneTracks(phone.map { it.id })
+            if (songs.isEmpty()) {
+                // all from YouTube
+            } else if (Preferences.getDownloadDirectoryUri() == null) {
                 val dm = DownloadUtil.getDownloadTracker(context)
                 if (dm != null) {
                     val validItems = mutableListOf<androidx.media3.common.MediaItem>()
@@ -365,7 +369,7 @@ class PlayerQueueBridge @JvmOverloads constructor(
                         withContext(Dispatchers.Main) {
                             dm.download(validItems, validModels)
                         }
-                        count = validItems.size
+                        count += validItems.size
                     }
                 } else {
                     withContext(Dispatchers.Main) {

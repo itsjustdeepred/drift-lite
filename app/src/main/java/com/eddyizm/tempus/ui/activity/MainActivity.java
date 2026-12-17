@@ -80,6 +80,7 @@ import java.util.concurrent.ExecutionException;
 @UnstableApi
 public class MainActivity extends BaseActivity {
     private static final String TAG = "MainActivityLogs";
+    private static final String SERVER_UNREACHABLE_DIALOG_TAG = "ServerUnreachableDialog";
 
     private LiveData<SubsonicResponse> outstandingProbe = null;
 
@@ -243,6 +244,8 @@ public class MainActivity extends BaseActivity {
         maybeSchedulePlaybackIntent(intent);
         consumePendingPlaybackIntent();
         consumePendingNowPlayingIntent();
+        if (navController != null && isUserAuthenticated())
+            com.eddyizm.tempus.flavor.FlavorHooks.openFromNotification(this, intent);
     }
 
     public void init() {
@@ -608,6 +611,8 @@ public class MainActivity extends BaseActivity {
         if (recreateDestinations != null) bind.getRoot().post(this::reopenRememberedScreen);
         consumePendingAssetLink();
         consumePendingNowPlayingIntent();
+        // Cold start from a new-release notification: after home, so back returns there
+        bind.getRoot().post(() -> com.eddyizm.tempus.flavor.FlavorHooks.openFromNotification(this, getIntent()));
     }
 
     public void openAssetLink(@NonNull AssetLinkUtil.AssetLink assetLink) {
@@ -709,8 +714,7 @@ public class MainActivity extends BaseActivity {
                         pingServer();
                         resetView();
                     } else if (Preferences.showServerUnreachableDialog()) {
-                        ServerUnreachableDialog dialog = new ServerUnreachableDialog();
-                        dialog.show(getSupportFragmentManager(), null);
+                        showServerUnreachableDialog();
                     }
                 } else {
                     ConnectionUtil.markPingAnswered();
@@ -729,8 +733,7 @@ public class MainActivity extends BaseActivity {
                         if (Preferences.isInUseServerAddressLocal() || outstandingProbe != null) return;
 
                         if (Preferences.showServerUnreachableDialog()) {
-                            ServerUnreachableDialog dialog = new ServerUnreachableDialog();
-                            dialog.show(getSupportFragmentManager(), null);
+                            showServerUnreachableDialog();
                         }
                     } else {
                         Preferences.setOpenSubsonic(subsonicResponse.getOpenSubsonic() != null && subsonicResponse.getOpenSubsonic());
@@ -738,6 +741,13 @@ public class MainActivity extends BaseActivity {
                 });
             }
         }
+    }
+
+    private void showServerUnreachableDialog() {
+        FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.findFragmentByTag(SERVER_UNREACHABLE_DIALOG_TAG) != null) return;
+
+        new ServerUnreachableDialog().showNow(fragmentManager, SERVER_UNREACHABLE_DIALOG_TAG);
     }
 
     private void probeLocalAddress() {
@@ -775,8 +785,11 @@ public class MainActivity extends BaseActivity {
         NavController nc = navigationController.getNavController();
         int id = nc.getCurrentDestination().getId();
         
+        // pages such as an album or a playlist need the arguments they were opened with
+        androidx.navigation.NavBackStackEntry entry = nc.getCurrentBackStackEntry();
+        Bundle args = entry != null ? entry.getArguments() : null;
         nc.popBackStack(id, true);
-        nc.navigate(id);
+        nc.navigate(id, args);
     }
 
     private void getOpenSubsonicExtensions() {

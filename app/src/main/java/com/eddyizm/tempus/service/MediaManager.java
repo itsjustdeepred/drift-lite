@@ -662,6 +662,8 @@ public class MediaManager {
             com.eddyizm.tempus.flavor.FlavorHooks.onPlayed(mediaItem, submission);
             return;
         }
+        // Drift: songs streamed before they are in the library are unknown to the server
+        if (mediaItem != null && com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(mediaItem.mediaId)) return;
         if (mediaItem != null && mediaItem.mediaMetadata.extras != null && Preferences.isScrobblingEnabled()) {
             getSongRepository().scrobble(mediaItem.mediaMetadata.extras.getString("id"), submission);
         }

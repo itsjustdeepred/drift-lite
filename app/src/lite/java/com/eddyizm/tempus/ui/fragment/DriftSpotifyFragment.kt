@@ -338,7 +338,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
         }
     }
 
-    fun playFrom(songId: String?) {
+    fun playFrom(songId: String?, shuffle: Boolean = false) {
         val p = pl ?: return
         if (busy) return
         busy = true
@@ -347,7 +347,8 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
             val songs = withContext(Dispatchers.IO) { DriftSpotify.songs(ids) }
             busy = false
             if (songs.isEmpty()) { toast(ctx.getString(R.string.drift_no_tracks_in_library)); return@launch }
-            play(songs, songs.indexOfFirst { it.id == songId }.coerceAtLeast(0))
+            if (shuffle) play(songs.shuffled(), 0)
+            else play(songs, songs.indexOfFirst { it.id == songId }.coerceAtLeast(0))
         }
     }
 
@@ -385,9 +386,12 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                         }
                     }
                     val p = pl
-                    if (p != null) Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // wraps on narrow screens and with longer translations
+                    if (p != null) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val playable = p.tracks.isNotEmpty()
                         Pill(if (busy) "…" else stringResource(R.string.lite_play_button), filled = true, enabled = playable && !busy) { playFrom(null) }
+                        Pill(stringResource(R.string.lite_shuffle), filled = false, enabled = playable && !busy) { playFrom(null, shuffle = true) }
                         val artistPage = id.startsWith("dzartist:")
                         Pill(if (saving) "…" else if (p.followed) "✓ " + stringResource(if (artistPage) R.string.lite_follow else R.string.lite_in_library)
                              else if (artistPage) stringResource(R.string.lite_follow) else "+ " + stringResource(R.string.lite_add_to_library),

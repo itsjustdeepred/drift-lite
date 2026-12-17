@@ -190,7 +190,7 @@ class PlayerLyricsFragment : Fragment() {
                     coverColor.intValue = DriftColors.current
                     val now = readPosition()
                     playing.value = now
-                    delay(if (now) 150L else 700L)
+                    delay(if (now) 50L else 700L)
                 }
             }
         }
@@ -559,7 +559,7 @@ private fun LyricsBody(content: LyricsContent, bg: Color, positionMs: () -> Long
         val target = (info.viewportSize.height * if (immersive) 0.36f else 0.28f)
         val item = info.visibleItemsInfo.firstOrNull { it.index == index }
         if (item != null) {
-            listState.animateScrollBy((item.offset - info.viewportStartOffset) - target, tween(650, easing = FastOutSlowInEasing))
+            listState.animateScrollBy((item.offset - info.viewportStartOffset) - target, tween(400, easing = FastOutSlowInEasing))
         } else {
             listState.scrollToItem(index)
             listState.scrollBy(-target)
@@ -618,7 +618,7 @@ private fun LyricRow(line: LyricLine, index: Int, current: Int, synced: Boolean,
         big -> Color.White.copy(alpha = 0.32f)
         else -> NextLine
     }
-    val color by animateColorAsState(target, tween(300), label = "lyricLine")
+    val color by animateColorAsState(target, tween(150), label = "lyricLine")
     val size = if (big) 32.sp else if (narrow) 22.sp else 26.sp
     val text = if (synced && line.text.isEmpty()) "♪" else line.text
     val start = line.startMs

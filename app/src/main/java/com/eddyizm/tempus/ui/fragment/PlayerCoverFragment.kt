@@ -203,7 +203,9 @@ class PlayerCoverFragment : Fragment() {
             val binding = bind ?: return@observe
             if (song != null) {
                 binding.innerButtonTopLeft.setOnClickListener {
-                    if (Preferences.getDownloadDirectoryUri() == null) {
+                    if (com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(song.id)) {
+                        com.eddyizm.tempus.flavor.FlavorHooks.savePhoneTracks(listOf(song.id))
+                    } else if (Preferences.getDownloadDirectoryUri() == null) {
                         DownloadUtil.getDownloadTracker(requireContext()).download(
                             MappingUtil.mapDownload(song),
                             Download(song)

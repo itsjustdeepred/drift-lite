@@ -218,4 +218,5 @@
     <string name="lite_lastfm_sub">Recommendations and scrobbling</string>
     <string name="lite_group_saved">Saved</string>
     <string name="drift_rebuilt_prefix">Rebuilt</string>
+    <string name="drift_track_skipped">“%1$s” is not available right now, skipped</string>
 </resources>

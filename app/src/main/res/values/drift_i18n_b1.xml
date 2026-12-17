@@ -14,7 +14,7 @@
     <string name="drift_search_hint">What do you want to listen to?</string>
     <string name="drift_search_nothing_in_library">Nothing in your library for \"%s\"</string>
     <string name="drift_search_not_in_library">Not in your library</string>
-    <string name="drift_search_remote_hint">From Deezer: download the song now, or the whole album with Lidarr</string>
+    <string name="drift_search_remote_hint">From Deezer: tap to listen now, it is added to your library meanwhile. Download for the whole album</string>
     <string name="drift_search_albums_to_download">Albums to download</string>
     <string name="drift_search_album_requested">Album requested from Lidarr</string>
     <string name="drift_search_opt_track">Just this song</string>

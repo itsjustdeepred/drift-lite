@@ -14,7 +14,7 @@
     <string name="drift_search_hint">Cosa vuoi ascoltare?</string>
     <string name="drift_search_nothing_in_library">Niente in libreria per \"%s\"</string>
     <string name="drift_search_not_in_library">Non in libreria</string>
-    <string name="drift_search_remote_hint">Da Deezer: scarica il brano subito, oppure l\'album intero con Lidarr</string>
+    <string name="drift_search_remote_hint">Da Deezer: tocca per ascoltare subito, intanto si aggiunge alla libreria. Scarica per l\'album intero</string>
     <string name="drift_search_albums_to_download">Album da scaricare</string>
     <string name="drift_search_album_requested">Album chiesto a Lidarr</string>
     <string name="drift_search_opt_track">Solo questo brano</string>

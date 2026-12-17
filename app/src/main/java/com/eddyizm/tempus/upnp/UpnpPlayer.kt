@@ -1111,12 +1111,16 @@ class UpnpPlayer(
         }
         if (arrivedAt - sentAt > STALE_READING_MS) return
         val here = positionNow()
+        val readAt = (sentAt + arrivedAt) / 2
         if (abs(reading - here) < REBASE_MS) {
-            positionMs = here
+            // Too close to jump, but the lyrics follow this position: ease it towards the reading.
+            val sinceRead = SystemClock.elapsedRealtime() - readAt
+            positionMs = easedTowards(here - sinceRead, reading)
+            positionAt = readAt
             return
         }
         positionMs = reading
-        positionAt = (sentAt + arrivedAt) / 2
+        positionAt = readAt
     }
 
     private fun invalidateLater() = handler.post { if (!released) invalidateState() }
@@ -1263,6 +1267,16 @@ class UpnpPlayer(
             val base = url.replace(Regex("&maxBitRate=\\d+"), "").replace(Regex("&format=\\w+"), "")
             return base.replace("&id=", "&maxBitRate=320&format=mp3&id=")
         }
+
+        /**
+         * A renderer reports whole seconds, so [reading] means anywhere up to a second later. The bar
+         * stays put inside that second, and outside it moves there in steps too small to see.
+         */
+        @JvmStatic
+        fun easedTowards(bar: Long, reading: Long): Long =
+            bar + (bar.coerceIn(reading, reading + 999) - bar).coerceIn(-MAX_EASE_MS, MAX_EASE_MS)
+
+        private const val MAX_EASE_MS = 500L
 
         @JvmStatic
         fun asMillis(clock: String?): Long? {

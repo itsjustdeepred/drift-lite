@@ -1,5 +1,7 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.helper.YouTubeMusic
+
 import android.util.Log
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -59,6 +61,6 @@ object LiteLyrics {
     }
 
     private fun call(url: okhttp3.HttpUrl): String? =
-        LiteYouTube.http.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", "Drift (https://github.com/itsjustdeepred)").build())
+        YouTubeMusic.http.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", "Drift (https://github.com/itsjustdeepred)").build())
             .execute().use { if (it.isSuccessful) it.body.string() else null }  // 404/400 = no lyrics
 }

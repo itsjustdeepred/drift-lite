@@ -99,7 +99,7 @@
     <string name="lite_save">Salva</string>
     <string name="lite_delete_confirm">Eliminare \"%s\"?</string>
     <string name="lite_delete">Elimina</string>
-    <string name="lite_shuffle">Casuale</string>
+    <string name="lite_shuffle">Shuffle</string>
     <string name="lite_save_offline">Salva offline (%d)</string>
     <string name="lite_already_downloading">Già in download</string>
     <string name="lite_edit">Modifica</string>
@@ -217,4 +217,5 @@
     <string name="lite_lastfm_sub">Consigli e scrobbling</string>
     <string name="lite_group_saved">Salvate</string>
     <string name="drift_rebuilt_prefix">Ricomposta</string>
+    <string name="drift_track_skipped">“%1$s” non è disponibile in questo momento, salto al prossimo</string>
 </resources>
