@@ -2,9 +2,6 @@
 <!-- Drift Lite: stringhe aggiunte con le correzioni della revisione -->
 <resources>
     <string name="fixl_playlist">Playlist</string>
-    <string name="fixl_move_up">Sposta su</string>
-    <string name="fixl_move_down">Sposta giù</string>
-    <string name="fixl_remove">Rimuovi</string>
     <string name="fixl_artists_load_failed">Impossibile caricare gli artisti: controlla la connessione e riprova</string>
     <string name="fixl_recent_searches">Ricerche recenti</string>
     <string name="fixl_browse">Sfoglia</string>

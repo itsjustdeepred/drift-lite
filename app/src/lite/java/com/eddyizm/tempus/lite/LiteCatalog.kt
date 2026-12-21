@@ -10,7 +10,6 @@ import android.util.Log
 import com.eddyizm.tempus.App
 import com.eddyizm.tempus.R
 import com.eddyizm.tempus.helper.DriftSpotify
-import com.eddyizm.tempus.util.Preferences
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -19,12 +18,10 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 /**
- * Drift Lite: charts and editorial playlists (Spotify, Deezer) read from the phone, matched against the
- * Navidrome library; songs you don't have become YouTube songs ("yt:..."), streamable and savable
- * offline. Followed playlists and matches live on the phone. Everything off the main thread.
+ * Drift Lite: charts and editorial playlists (Spotify, Deezer) read from the phone;
+ * every song is a YouTube song ("yt:..."), streamable and savable offline. Followed playlists live on the phone. Everything off the main thread.
  */
 object LiteCatalog {
     private const val TAG = "LiteCatalog"
@@ -263,6 +260,10 @@ object LiteCatalog {
         DriftSpotify.Entry(ref, DriftSpotify.G_ARTISTS, f.name, f.cover, f.count, "deezer", true, sub = ctx.getString(R.string.lite_artist))
     }
 
+    fun followedArtistHits(): List<ArtistHit> = followedArtists().mapNotNull { e ->
+        e.id.substringAfter(':').toLongOrNull()?.let { ArtistHit(it, e.name, e.cover, 0) }
+    }
+
     /** Releases from the last 60 days by followed artists (refreshed at most every 6 h), as catalog entries. */
     fun releases(fresh: Boolean = false): List<DriftSpotify.Entry> {
         val list = loadReleases(fresh)
@@ -271,14 +272,16 @@ object LiteCatalog {
     }
 
     private fun loadReleases(fresh: Boolean): List<Release> {
+        val since = java.time.LocalDate.now().minusDays(60).toString()
+        val artists = loadFollows().filterKeys { it.startsWith("dzartist:") }
         @Suppress("SENSELESS_COMPARISON")
         val cached = runCatching { gson.fromJson<List<Release?>>(prefs.getString(KEY_RELEASES, "[]"), object : TypeToken<List<Release?>>() {}.type) }.getOrNull().orEmpty()
             .filter { it != null && it.title != null && it.artist != null && it.date != null }.map { it!! }
+            .filter { r -> r.date >= since && artists.values.any { it.name == r.artist } }
         if (!fresh && System.currentTimeMillis() - prefs.getLong(KEY_RELEASES_AT, 0) < 6 * 3600_000L) return cached
-        val since = java.time.LocalDate.now().minusDays(60).toString()
-        val artists = loadFollows().filterKeys { it.startsWith("dzartist:") }
         if (artists.isEmpty()) return emptyList()
-        val found = artists.map { (ref, f) -> pool.submit<List<Release>> {
+        // null = that artist could not be read (offline, Deezer busy): not the same as "no releases"
+        val answers = artists.map { (ref, f) -> f.name to pool.submit<List<Release>?> {
             val id = ref.substringAfter(':')
             runCatching {
                 get("https://api.deezer.com/artist/$id/albums?limit=15")?.let { JsonParser.parseString(it).asJsonObject }
@@ -286,8 +289,11 @@ object LiteCatalog {
                         val date = str(a, "release_date") ?: return@mapNotNull null
                         if (date < since) null else Release(a["id"].asLong, str(a, "title").orEmpty(), f.name, str(a, "cover_xl") ?: str(a, "cover_big"), date)
                     }
-            }.getOrNull().orEmpty()
-        } }.flatMap { runCatching { it.get(30, TimeUnit.SECONDS) }.getOrNull().orEmpty() }
+            }.getOrNull()
+        } }.map { (name, job) -> name to runCatching { job.get(30, TimeUnit.SECONDS) }.getOrNull() }
+        // nothing read: keep the known releases and try again next time
+        if (answers.all { it.second == null }) return cached
+        val found = answers.flatMap { (name, list) -> list ?: cached.filter { it.artist == name } }
             .distinctBy { it.albumId }.sortedByDescending { it.date }
         // notify releases missing at the last check (not on the first one, to avoid flooding)
         val known = cached.map { it.albumId }.toSet()
@@ -296,6 +302,7 @@ object LiteCatalog {
         return found
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // areNotificationsEnabled() covers it
     private fun notifyRelease(r: Release) {
         val nm = androidx.core.app.NotificationManagerCompat.from(ctx)
         if (!nm.areNotificationsEnabled()) return
@@ -445,38 +452,30 @@ object LiteCatalog {
         return ref
     }
 
-    // ------------------------------------------------------------------ library (Navidrome)
-
-    private data class Hit(val songId: String?, val at: Long)
-    private val matchFile get() = File(dir, "matches.json")
-    private val matches: ConcurrentHashMap<String, Hit> by lazy {
-        ConcurrentHashMap<String, Hit>().also { m ->
-            runCatching { gson.fromJson<Map<String, Hit>>(matchFile.readText(), object : TypeToken<Map<String, Hit>>() {}.type).let { m.putAll(it) } }
-        }
-    }
-
-    @Synchronized private fun saveMatches() { runCatching { matchFile.writeTextAtomic(gson.toJson(matches)) } }
-
     // ------------------------------------------------------------------ backup
 
-    /** Followed, added, library matches and copies of followed playlists (for offline). */
+    private const val KEY_HOME_HIDDEN = "home_hidden"
+
+    /** Followed, added, profile, Home sections and copies of followed playlists (for offline). */
     fun backup(): JsonObject = JsonObject().apply {
         addProperty(KEY_FOLLOWS, prefs.getString(KEY_FOLLOWS, "{}"))
         addProperty(KEY_ADDED, prefs.getString(KEY_ADDED, ""))
-        addProperty("matches", gson.toJson(matches))
+        addProperty(LiteApp.KEY_NAME, LiteApp.name)
+        addProperty(LiteApp.KEY_GENRES, LiteApp.genres.joinToString(","))
+        add(KEY_HOME_HIDDEN, gson.toJsonTree(LiteHome.hidden.toList()))
         addProperty("tracks", LiteTracks.exportJson())
         addProperty("local_playlists", LitePlaylists.exportJson())
         val pls = JsonObject()
-        loadFollows().keys.forEach { ref -> raw(ref)?.let { pls.addProperty(ref, gson.toJson(it)) } }
+        loadFollows().keys.forEach { ref -> (memo[ref] ?: readRaw(ref) ?: raw(ref))?.let { pls.addProperty(ref, gson.toJson(it)) } }
         add("playlists", pls)
     }
 
     fun restore(o: JsonObject): Boolean = runCatching {
         o[KEY_FOLLOWS]?.asString?.let { prefs.edit().putString(KEY_FOLLOWS, it).apply() }
         o[KEY_ADDED]?.asString?.let { prefs.edit().putString(KEY_ADDED, it).apply() }
-        o["matches"]?.asString?.let { m ->
-            gson.fromJson<Map<String, Hit>>(m, object : TypeToken<Map<String, Hit>>() {}.type)?.let { matches.putAll(it); saveMatches() }
-        }
+        o[LiteApp.KEY_NAME]?.asString?.takeIf { it.isNotBlank() }?.let { LiteApp.name = it }
+        o[LiteApp.KEY_GENRES]?.asString?.takeIf { it.isNotBlank() }?.let { g -> LiteApp.genres = g.split(',').mapNotNull { it.toIntOrNull() } }
+        o.getAsJsonArray(KEY_HOME_HIDDEN)?.let { l -> LiteHome.hidden = l.map { it.asString }.toSet() }
         o["tracks"]?.asString?.let { LiteTracks.importJson(it) }
         o["local_playlists"]?.asString?.let { LitePlaylists.importJson(it) }
         o.getAsJsonObject("playlists")?.entrySet()?.forEach { (ref, v) ->
@@ -487,37 +486,14 @@ object LiteCatalog {
         true
     }.getOrElse { Log.w(TAG, "restore", it); false }
 
-    /** Navidrome id of the song, or null if missing (result cached: missing ones are rechecked after 12 h). */
-    private fun librarySong(t: RawTrack): String? {
-        val key = LiteTracks.idOf(t.title, t.artist)
-        matches[key]?.let { h -> if (h.songId != null || System.currentTimeMillis() - h.at < 12 * 3600_000L) return h.songId }
-        if (com.eddyizm.tempus.util.NetworkUtil.isOffline()) return null
-        val title = TextMatch.norm(t.title)
-        val arts = TextMatch.artists(t.artist)
-        val client = App.getSubsonicClientInstance(false).searchingClient
-        var found: String? = null
-        for (q in listOfNotNull("$title ${arts.firstOrNull().orEmpty()}".trim(), title)) {
-            val songs = runCatching { client.search3(q, 15, 0, 0, 0, 0, 0).execute().body()?.subsonicResponse?.searchResult3?.songs }.getOrNull().orEmpty()
-            found = songs.filter { s ->
-                val st = TextMatch.norm(s.title ?: "")
-                val sa = TextMatch.norm((s.artist ?: "") + " " + (s.albumArtist ?: ""))
-                (st == title || (title.length > 4 && (st.startsWith(title) || title.startsWith(st)) && st.isNotEmpty())) &&
-                    (arts.isEmpty() || arts.any { sa.contains(it) })
-            }.minByOrNull { s -> if (t.duration > 0 && (s.duration ?: 0) > 0) abs(s.duration!! - t.duration) else 0 }?.id
-            if (found != null) break
-        }
-        matches[key] = Hit(found, System.currentTimeMillis())
-        return found
-    }
-
-    /** Playlist with matched songs: Navidrome id if you have them, otherwise a YouTube song "yt:..." */
+    /** A playlist with its songs registered as YouTube songs ("yt:..."). */
     fun playlist(ref: String, fresh: Boolean = false): DriftSpotify.Playlist? {
         val r = raw(ref, fresh) ?: return null
-        // Lite is online only: no library to match against, every song is a YouTube song
         val tracks = r.tracks.map { t ->
             val id = LiteTracks.register(t.title, t.artist, t.duration, t.cover ?: r.cover)
             DriftSpotify.Track(t.title, t.artist, t.duration, id)
         }
+        LiteCovers.fill(tracks.mapNotNull { it.songId })
         val f = loadFollows()[ref]
         return DriftSpotify.Playlist(ref, r.name, r.cover, tracks, f != null, f?.autoDownload == true)
     }
@@ -552,7 +528,7 @@ object LiteCatalog {
 
     fun follow(ref: String, autoDownload: Boolean): Boolean {
         val r = raw(ref) ?: return false
-        val keys = r.tracks.map { LiteTracks.idOf(it.title, it.artist) }
+        val keys = r.tracks.map { LiteIds.of(it.title, it.artist) }
         updateFollows { m -> m[ref] = Follow(r.name, r.cover, r.tracks.size, autoDownload, System.currentTimeMillis() / 1000, 0, keys) }
         if (ref.startsWith("dzartist:")) prefs.edit().putLong(KEY_RELEASES_AT, 0).apply()
         return true
@@ -569,18 +545,20 @@ object LiteCatalog {
 
     /** Refreshes followed playlists (at most once every 12 h, from MainActivity) and counts new songs. */
     fun refreshFollows(): Int {
+        if (com.eddyizm.tempus.util.NetworkUtil.isOffline()) throw java.io.IOException("offline")
         runCatching { loadReleases(fresh = true) }
         // network first, without the lock (it can take minutes)...
         val fetched = loadFollows().keys.mapNotNull { ref ->
-            raw(ref, fresh = true)?.let { r -> Triple(ref, r, r.tracks.map { LiteTracks.idOf(it.title, it.artist) }) }
+            raw(ref, fresh = true)?.let { r -> Triple(ref, r, r.tracks.map { LiteIds.of(it.title, it.artist) to LiteIds.legacy(it.title, it.artist) }) }
         }
         // ...then the results are merged into the follows as they are now: what was followed or unfollowed meanwhile stays
         val changed = updateFollows { m ->
             var n = 0
             for ((ref, r, keys) in fetched) {
                 val f = m[ref] ?: continue
-                val new = keys.count { it !in f.keys }
-                m[ref] = f.copy(name = r.name, cover = r.cover, count = r.tracks.size, keys = keys,
+                // lists saved up to 1.3.1 hold the ids of then
+                val new = keys.count { (id, old) -> id !in f.keys && old !in f.keys }
+                m[ref] = f.copy(name = r.name, cover = r.cover, count = r.tracks.size, keys = keys.map { it.first },
                     lastSync = if (new > 0) System.currentTimeMillis() / 1000 else f.lastSync, lastNew = if (new > 0) new else f.lastNew)
                 if (new > 0) n++
             }
@@ -608,14 +586,16 @@ object LiteCatalog {
     }
 
     private fun itemState(id: String): DriftSpotify.ItemState {
-        val it = LiteDownloads.state(id)
-        return when (it?.state) {
+        // no longer in the queue (cleared): on the phone or not
+        val it = LiteDownloads.state(id) ?: return if (LiteTracks.isDownloaded(id)) DriftSpotify.ItemState("done", 100f) else DriftSpotify.ItemState("failed", 0f)
+        return when (it.state) {
+            LiteDownloads.S.WAITING -> DriftSpotify.ItemState("waiting", 0f)
             LiteDownloads.S.QUEUED -> DriftSpotify.ItemState("queued", 0f)
             LiteDownloads.S.SEARCHING -> DriftSpotify.ItemState("searching", 0f)
             LiteDownloads.S.DOWNLOADING -> DriftSpotify.ItemState("downloading", it.progress)
             LiteDownloads.S.NOT_FOUND -> DriftSpotify.ItemState("not_found", 0f)
             LiteDownloads.S.FAILED, LiteDownloads.S.CANCELLED -> DriftSpotify.ItemState("failed", 0f)
-            else -> DriftSpotify.ItemState("done", 100f)
+            LiteDownloads.S.DONE -> DriftSpotify.ItemState("done", 100f)
         }
     }
 
@@ -632,26 +612,15 @@ object LiteCatalog {
         val total = items.size
         val done = items.values.count { it.state == "done" }
         val failed = items.values.count { it.state == "failed" || it.state == "not_found" }
-        val active = items.values.any { it.state == "queued" || it.state == "searching" || it.state == "downloading" }
+        val active = items.values.any { it.state == "waiting" || it.state == "queued" || it.state == "searching" || it.state == "downloading" }
         val progress = if (total == 0) 100f else items.values.sumOf { (if (it.state == "done" || it.state == "failed" || it.state == "not_found") 100f else it.progress).toDouble() }.toFloat() / total
         return DriftSpotify.Bulk(active, total, done + failed, items.values.count { it.state == "queued" },
             items.values.count { it.state == "not_found" }, active, progress, done, failed, items)
     }
 
-    /** Followed playlists kept offline: library songs via Drift downloads, YouTube songs here. */
-    fun downloadFollowed(context: Context, only: String?): Int {
-        if (Preferences.isDownloadWifiOnly() && isMetered(context)) return 0
+    /** Followed playlists kept offline. On mobile data the queue waits for Wi-Fi by itself (see [LiteDownloads]). */
+    fun downloadFollowed(only: String?): Int {
         val refs = only?.let { listOf(it) } ?: loadFollows().filterValues { it.autoDownload }.keys.toList()
-        var n = 0
-        for (ref in refs) {
-            val b = download(ref) ?: continue
-            n += b.total
-        }
-        return n
-    }
-
-    private fun isMetered(context: Context): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        return cm.isActiveNetworkMetered
+        return refs.sumOf { download(it)?.total ?: 0 }
     }
 }

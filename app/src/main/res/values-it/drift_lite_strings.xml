@@ -218,4 +218,7 @@
     <string name="lite_group_saved">Salvate</string>
     <string name="drift_rebuilt_prefix">Ricomposta</string>
     <string name="drift_track_skipped">“%1$s” non è disponibile in questo momento, salto al prossimo</string>
+    <string name="lite_download_waiting_wifi">In attesa del Wi-Fi: partirà da solo</string>
+    <string name="lite_state_waiting_wifi">in attesa del Wi-Fi</string>
+    <string name="lite_search_offline">Sei offline: per cercare serve la connessione</string>
 </resources>

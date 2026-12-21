@@ -220,4 +220,7 @@
     <string name="lite_group_saved">Enregistrées</string>
     <string name="drift_rebuilt_prefix">Reconstituée</string>
     <string name="drift_track_skipped">« %1$s » n’est pas disponible pour le moment, morceau passé</string>
+    <string name="lite_download_waiting_wifi">En attente du Wi-Fi : le téléchargement démarrera tout seul</string>
+    <string name="lite_state_waiting_wifi">en attente du Wi-Fi</string>
+    <string name="lite_search_offline">Tu es hors ligne : la recherche a besoin d\'une connexion</string>
 </resources>

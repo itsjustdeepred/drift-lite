@@ -90,7 +90,7 @@ fun LiteTrackMenu(id: String, actions: TrackActions, onDismiss: () -> Unit, extr
                 }))
                 add(Item(stringResource(if (offline) R.string.lite_remove_download else R.string.lite_download), if (offline) R.drawable.ic_delete else R.drawable.ic_download, {
                     if (offline) { LiteTracks.delete(id); toast(R.string.lite_download_removed) }
-                    else { LiteDownloads.enqueue(listOf(id)); toast(R.string.lite_download_started) }
+                    else { LiteDownloads.enqueue(listOf(id)); toast(LiteDownloads.startedMessage()) }
                 }))
                 add(Item(stringResource(R.string.lite_go_to_artist), R.drawable.ic_artists, { actions.openArtist(t.artist) }))
                 extra.forEach { (label, action) -> add(Item(label, R.drawable.ic_minus, action)) }

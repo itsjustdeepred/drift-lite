@@ -219,4 +219,7 @@
     <string name="lite_group_saved">Gespeichert</string>
     <string name="drift_rebuilt_prefix">Neu zusammengestellt</string>
     <string name="drift_track_skipped">„%1$s“ ist gerade nicht verfügbar, übersprungen</string>
+    <string name="lite_download_waiting_wifi">Wartet auf WLAN: startet dann von selbst</string>
+    <string name="lite_state_waiting_wifi">wartet auf WLAN</string>
+    <string name="lite_search_offline">Du bist offline: Für die Suche brauchst du eine Verbindung</string>
 </resources>

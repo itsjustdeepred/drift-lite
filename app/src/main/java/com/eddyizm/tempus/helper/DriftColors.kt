@@ -32,7 +32,7 @@ object DriftColors {
     @JvmStatic
     fun fromBitmap(b: Bitmap): Int {
         // HARDWARE bitmaps cannot be read pixel by pixel
-        val src = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
+        val src = if (android.os.Build.VERSION.SDK_INT >= 26 && b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
         val s = Bitmap.createScaledBitmap(src, 24, 24, true)
         var r = 0L; var g = 0L; var bl = 0L; var w = 0L
         val hsv = FloatArray(3)

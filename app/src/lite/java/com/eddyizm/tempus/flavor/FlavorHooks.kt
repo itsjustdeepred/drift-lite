@@ -44,7 +44,7 @@ object FlavorHooks {
         SpeakerRelay.resolver = { key, fresh -> LiteTracks.audioFor(LiteTracks.PREFIX + key, fresh, preferAac = true) }
         return SpeakerRelay.urlFor(id.removePrefix(LiteTracks.PREFIX))
     }
-    /** The speaker session is over: stop relaying (not called by the shared code yet). */
+    /** The speaker session is over: stop relaying. */
     @JvmStatic fun stopSpeakerServer() = SpeakerRelay.stop()
 
     /** The player's source for phone songs: the real YouTube URL is resolved only when the track opens. */
@@ -123,6 +123,9 @@ object FlavorHooks {
         }
         return ids.mapNotNull { LiteTracks.child(it) }
     }
+
+    /** "Download only on Wi-Fi" changed: waiting downloads may go on. */
+    @JvmStatic fun downloadRulesChanged() = com.eddyizm.tempus.helper.DriftIo.run { com.eddyizm.tempus.lite.LiteDownloads.resumeWaiting() }
 
     /** Songs from a server list with the user's exclusions applied: nothing to exclude here. */
     @JvmStatic fun filterSongs(songs: List<Child>?): List<Child>? = songs

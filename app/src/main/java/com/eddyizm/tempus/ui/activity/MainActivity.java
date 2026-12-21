@@ -187,22 +187,38 @@ public class MainActivity extends BaseActivity {
         syncFollowedPlaylists();
     }
 
-    /** Drift: followed and saved playlists are resynced on Navidrome, at most once every 12 hours. */
+    private static final java.util.concurrent.atomic.AtomicBoolean followSyncRunning = new java.util.concurrent.atomic.AtomicBoolean();
+    private static long followSyncTriedAt = -1;
+
+    /** Drift: followed and saved playlists are resynced every 12 hours; a failed attempt is repeated after 10 minutes. */
     private void syncFollowedPlaylists() {
         android.content.SharedPreferences prefs = com.eddyizm.tempus.App.getInstance().getPreferences();
         long last = prefs.getLong("drift_follow_sync", 0);
         if (!com.eddyizm.tempus.helper.DriftSpotify.getEnabled() || System.currentTimeMillis() - last < 12 * 3600_000L) return;
-        prefs.edit().putLong("drift_follow_sync", System.currentTimeMillis()).apply();
-        new Thread(() -> {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (com.eddyizm.tempus.util.NetworkUtil.isOffline()) return;
+        if (followSyncTriedAt >= 0 && now - followSyncTriedAt < 10 * 60_000L) return;
+        if (!followSyncRunning.compareAndSet(false, true)) return;
+        followSyncTriedAt = now;
+        android.content.Context context = getApplicationContext();
+        com.eddyizm.tempus.helper.DriftIo.run(() -> {
             try {
-                int n = com.eddyizm.tempus.helper.DriftSpotify.syncSaved();
-                int d = com.eddyizm.tempus.helper.DriftSpotify.downloadFollowed(getApplicationContext(), null);
-                com.eddyizm.tempus.flavor.FlavorHooks.afterDailySync(getApplicationContext());
+                Exception failed = null;
+                int n = 0;
+                try { n = com.eddyizm.tempus.helper.DriftSpotify.syncSaved(); } catch (Exception e) { failed = e; }
+                int d = com.eddyizm.tempus.helper.DriftSpotify.downloadFollowed(context, null);
+                com.eddyizm.tempus.flavor.FlavorHooks.afterDailySync(context);
+                if (failed != null) throw failed;
+                // only now: after a failure the next start tries again
+                prefs.edit().putLong("drift_follow_sync", System.currentTimeMillis()).apply();
                 android.util.Log.i("DriftFollow", "saved playlists updated: " + n + ", songs to keep offline: " + d);
             } catch (Exception e) {
                 android.util.Log.w("DriftFollow", "sync", e);
+            } finally {
+                followSyncRunning.set(false);
             }
-        }).start();
+            return kotlin.Unit.INSTANCE;
+        });
     }
 
     @Override

@@ -11,7 +11,6 @@ import com.eddyizm.tempus.subsonic.models.Child
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -19,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Drift Lite: songs not in the library that come from YouTube. Each song has a stable id
- * "yt:<hash of artist+title>"; the index (title, artist, matched video, offline file) is on disk,
+ * "yt:<hash of artist+title>" (see [LiteIds]); the index (title, artist, matched video, offline file) is on disk,
  * so the queue is restored even after a restart. The stream is resolved only when playback starts (ytm://).
  */
 object LiteTracks {
@@ -27,11 +26,13 @@ object LiteTracks {
     const val PREFIX = "yt:"
     const val SCHEME = "ytm"
 
-    data class T(val id: String, val title: String, val artist: String, val duration: Int, val cover: String?,
+    data class T(val id: String, val title: String, val artist: String, @Volatile var duration: Int, @Volatile var cover: String?,
                  @Volatile var videoId: String? = null, @Volatile var file: String? = null, @Volatile var algo: Int = 0,
                  @Volatile var liked: Long = 0, @Volatile var plays: Int = 0, @Volatile var lastPlay: Long = 0,
                  /** Last time the entry was registered or read (0 in indexes written before this field existed). */
-                 @Volatile var seen: Long = 0)
+                 @Volatile var seen: Long = 0,
+                 /** The file may hold another song (see [load]): save it again. */
+                 @Volatile var resave: Boolean = false)
 
     private val ctx get() = App.getContext()
     private val dir get() = File(ctx.filesDir, "lite").apply { mkdirs() }
@@ -50,6 +51,10 @@ object LiteTracks {
             val list: List<T?> = gson.fromJson(indexFile.readText(), object : TypeToken<List<T?>>() {}.type)
             list.filter { valid(it) }.forEach { m[it!!.id] = it }
         }
+        // up to 1.3.1 long titles could be saved over each other: which song such a file holds is unknown, so each is saved
+        // again. The old file stays until then: it may be all there is without a network.
+        val shared = m.values.filter { it.file != null }.groupBy { it.file }.values.filter { it.size > 1 }.flatten()
+        if (shared.any { !it.resave }) { shared.forEach { it.resave = true }; persist() }
         downloadedAt.clear()
         m.values.forEach { t -> t.file?.let { File(it) }?.takeIf { it.isFile }?.let { downloadedAt[t.id] = it.lastModified() } }
         // entries from before "seen" existed start their clock now
@@ -80,13 +85,6 @@ object LiteTracks {
     private fun touch(t: T) {
         val now = System.currentTimeMillis()
         if (now - t.seen > 24L * 3600 * 1000) { t.seen = now; persist() }
-    }
-
-    /** After a restore: re-reads the index; offline files that no longer exist are forgotten. */
-    fun reload() {
-        map.clear(); load(map)
-        map.values.forEach { t -> if (t.file != null && !downloadedAt.containsKey(t.id)) t.file = null }
-        persistNow()
     }
 
     /** Index for the backup (without file paths, which are meaningless on another phone). */
@@ -146,22 +144,36 @@ object LiteTracks {
 
     @JvmStatic fun isLite(id: String?) = id != null && id.startsWith(PREFIX)
 
-    fun idOf(title: String, artist: String): String {
-        val h = MessageDigest.getInstance("SHA-1").digest((TextMatch.norm(artist) + "|" + TextMatch.norm(title)).toByteArray())
-        return PREFIX + h.take(10).joinToString("") { "%02x".format(it) }
+    /** Covers read from Spotify belong to the playlist, not to the song: a stand-in until the song's own is found. */
+    private fun isStandIn(cover: String?) = cover == null || "scdn.co" in cover || "spotifycdn.com" in cover
+
+    fun needsCover(id: String): Boolean = map[id]?.let { isStandIn(it.cover) } == true
+
+    fun setCover(id: String, cover: String) {
+        val t = map[id] ?: return
+        t.cover = cover
+        persist()
     }
 
     /** Registers (or finds) the song and returns its id. */
     @JvmOverloads
+    @Synchronized
     fun register(title: String, artist: String, duration: Int, cover: String?, videoId: String? = null): String {
-        val id = idOf(title, artist)
+        val id = LiteIds.resolve(title, artist) { i -> map[i]?.let { it.title to it.artist } }
         val old = map[id]
-        if (old == null || (old.cover == null && cover != null) || (old.videoId == null && videoId != null)) {
-            map[id] = T(id, title, artist, if (duration > 0) duration else old?.duration ?: 0, cover ?: old?.cover, old?.videoId ?: videoId, old?.file,
-                if (old?.videoId != null) old.algo else if (videoId != null) YouTubeMusic.FIND_VERSION else 0,
-                old?.liked ?: 0, old?.plays ?: 0, old?.lastPlay ?: 0, System.currentTimeMillis())
+        if (old == null) {
+            map[id] = T(id, title, artist, maxOf(duration, 0), cover, videoId, algo = if (videoId != null) YouTubeMusic.FIND_VERSION else 0,
+                seen = System.currentTimeMillis())
             persist()
-        } else touch(old)
+            return id
+        }
+        // changed in place: a search or a download of this song may be holding the entry
+        var changed = false
+        if (cover != null && cover != old.cover && isStandIn(old.cover) && (old.cover == null || !isStandIn(cover))) { old.cover = cover; changed = true }
+        if (old.duration <= 0 && duration > 0) { old.duration = duration; changed = true }
+        if (old.videoId == null && videoId != null) { old.videoId = videoId; old.algo = YouTubeMusic.FIND_VERSION; changed = true }
+        if (changed) persist()
+        touch(old)
         return id
     }
 
@@ -262,7 +274,10 @@ object LiteTracks {
     /** true if the song has a matching video (searches for it if needed). */
     fun findVideo(id: String): Boolean = map[id]?.let { videoFor(it) } != null
 
-    private fun safe(s: String) = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), " ").replace(Regex("\\s+"), " ").trim().take(80)
+    private fun safe(s: String) = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), " ").replace(Regex("\\s+"), " ").trim().take(60)
+
+    /** The end of the id keeps apart songs whose long names start the same (movements, acts). */
+    private fun fileName(t: T) = safe("${t.artist} - ${t.title}") + " [" + t.id.takeLast(8) + "]"
 
     private var swept = false
 
@@ -275,17 +290,29 @@ object LiteTracks {
             .onFailure { Log.w(TAG, "sweep", it) }
     }
 
+    /** Downloaded, but the file may hold another song: to be saved again. */
+    fun toResave(): List<String> = map.values.filter { it.resave && it.file != null }.map { it.id }
+
+    /** False if the song is on the phone and its file is the right one. */
+    fun needsDownload(id: String): Boolean = !isDownloaded(id) || map[id]?.resave == true
+
+    /** Deletes a file no song uses any more. */
+    private fun discard(path: String) { if (map.values.none { it.file == path }) File(path).delete() }
+
     /** Saves the song to the phone. [progress] 0..100. */
     fun download(id: String, cancelled: () -> Boolean = { false }, progress: (Float) -> Unit): Boolean {
-        if (isDownloaded(id)) return true
+        if (!needsDownload(id)) return true
         val t = map[id] ?: return false
         val part = File(musicDir, safe(id) + ".part")
         try {
             val a = YouTubeMusic.save(part, cancelled, progress) { fresh, itag -> audioFor(id, fresh, itag = itag) }
-            val out = File(musicDir, safe("${t.artist} - ${t.title}") + "." + (a?.ext ?: ""))
+            val out = File(musicDir, fileName(t) + "." + (a?.ext ?: ""))
             if (a == null || !part.renameTo(out)) { part.delete(); return false }
-            t.file = out.path
-            map[id]?.file = out.path  // the entry may have been replaced by register() meanwhile
+            val entry = map[id] ?: t  // a restore may have replaced it meanwhile
+            val before = entry.file
+            entry.file = out.path
+            entry.resave = false
+            if (before != null && before != out.path) discard(before)
             downloadedAt[id] = out.lastModified()
             persist(); flush()
             progress(100f)
@@ -302,8 +329,9 @@ object LiteTracks {
         downloadedAt.remove(id)
         val path = t.file
         t.file = null
+        t.resave = false
         persist()
         // the file is removed off the calling (main) thread
-        if (path != null) runCatching { writer.execute { File(path).delete() } }
+        if (path != null) runCatching { writer.execute { discard(path) } }
     }
 }

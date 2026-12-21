@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.Log;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.LayoutInflater;
@@ -433,6 +434,7 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
                             ? new Requirements(Requirements.NETWORK_UNMETERED)
                             : new Requirements(0);
                     DownloadService.sendSetRequirements(requireContext(), DownloaderService.class, requirements, false);
+                    com.eddyizm.tempus.flavor.FlavorHooks.downloadRulesChanged();
                 }
                 return true;
             });
@@ -1456,9 +1458,7 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
         if (drive == null || !com.eddyizm.tempus.BuildConfig.LITE) return;
         drive.setVisible(true);
         drive.setOnPreferenceClickListener(p -> {
-            try {
-                String json = SettingsBackup.exportSettings(PreferenceManager.getDefaultSharedPreferences(requireContext()),
-                        SettingsBackup.keys(requireContext()));
+            buildBackup(json -> { try {
                 java.io.File dir = new java.io.File(requireContext().getCacheDir(), "backup");
                 dir.mkdirs();
                 String date = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(new java.util.Date());
@@ -1473,15 +1473,34 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
                 else startActivity(Intent.createChooser(send, getString(R.string.lite_drive_backup_title)));
             } catch (Exception e) {
                 Toast.makeText(requireContext(), R.string.settings_export_failed, Toast.LENGTH_LONG).show();
-            }
+            } });
             return true;
         });
     }
 
+    /** Reads what goes in the backup off the main thread (playlists and songs too, in Drift Lite), then calls back on it. */
+    private void buildBackup(java.util.function.Consumer<String> done) {
+        Map<String, SettingsBackup.Spec> keys = SettingsBackup.keys(requireContext());
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        Handler main = new Handler(Looper.getMainLooper());
+        com.eddyizm.tempus.helper.DriftIo.run(() -> {
+            String json = null;
+            try { json = SettingsBackup.exportSettings(prefs, keys); } catch (Exception e) { Log.w(TAG, "backup", e); }
+            String result = json;
+            main.post(() -> {
+                if (!isAdded()) return;
+                if (result == null) Toast.makeText(requireContext(), R.string.settings_export_failed, Toast.LENGTH_LONG).show();
+                else done.accept(result);
+            });
+            return kotlin.Unit.INSTANCE;
+        });
+    }
+
     private void exportSettings(Uri uri) {
-        String json = SettingsBackup.exportSettings(
-                PreferenceManager.getDefaultSharedPreferences(requireContext()),
-                SettingsBackup.keys(requireContext()));
+        buildBackup(json -> writeBackup(uri, json));
+    }
+
+    private void writeBackup(Uri uri, String json) {
         try (OutputStream out = requireContext().getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IOException("No output stream");
             out.write(json.getBytes(StandardCharsets.UTF_8));

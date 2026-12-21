@@ -17,7 +17,7 @@ object LiteCatalogSource : DriftSpotify.Source {
     override fun followed() = LiteCatalog.followed()
     override fun follows() = LiteCatalog.follows()
     override fun syncSaved() = LiteCatalog.refreshFollows()
-    override fun downloadFollowed(context: Context, only: String?) = LiteCatalog.downloadFollowed(context, only)
+    override fun downloadFollowed(context: Context, only: String?) = LiteCatalog.downloadFollowed(only)
     override fun songs(ids: List<String>): List<Child> = ids.mapNotNull { LiteTracks.child(it) }
     /** Nothing to save: there is no server. */
     override fun save(p: DriftSpotify.Playlist) = false

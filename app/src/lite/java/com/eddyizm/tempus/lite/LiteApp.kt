@@ -17,6 +17,7 @@ object LiteApp {
         migrateData()
         if (Preferences.getServer().isNullOrEmpty() || Preferences.getServer() == "http://127.0.0.1:9") Preferences.setServer("http://lite.invalid")
         if (Preferences.getUser().isNullOrEmpty()) Preferences.setUser("lite")
+        com.eddyizm.tempus.helper.DriftIo.run { LiteDownloads.restore() }
     }
 
     private const val DATA_VERSION = 2

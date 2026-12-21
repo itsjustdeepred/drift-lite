@@ -37,23 +37,25 @@ class LiteDownloadService : Service() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.fixl_downloads_channel), NotificationManager.IMPORTANCE_LOW))
-        val first = notification(LiteDownloads.items.value)
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            else startForeground(ID, first)
-        }.onFailure { Log.w(TAG, "foreground refused", it); stopSelf(); return }
+        if (!foreground()) return
         scope.launch {
             LiteDownloads.items.collect { list ->
-                if (list.none { it.pending }) {
+                if (list.none { it.active }) {
                     // a retry or the next playlist may follow at once: leave only after a quiet moment
                     delay(1500)
-                    if (LiteDownloads.items.value.none { it.pending }) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+                    if (LiteDownloads.items.value.none { it.active }) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
                 } else runCatching { manager.notify(ID, notification(list)) }
             }
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    // every startForegroundService() must be answered, also when it reaches a service that was about to stop
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int { foreground(); return START_NOT_STICKY }
+
+    private fun foreground(): Boolean = runCatching {
+        val n = notification(LiteDownloads.items.value)
+        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, n)
+    }.onFailure { Log.w(TAG, "foreground refused", it); stopSelf() }.isSuccess
 
     // Android stops a data-sync service after its daily allowance: finish cleanly, the queue keeps running while it can
     override fun onTimeout(startId: Int, fgsType: Int) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }

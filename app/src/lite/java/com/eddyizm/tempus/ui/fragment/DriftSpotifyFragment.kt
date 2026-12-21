@@ -318,23 +318,11 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
         val r = withContext(Dispatchers.IO) { DriftSpotify.playlist(id) }
         if (r == null) error = withContext(Dispatchers.IO) { liteDiagnose(com.eddyizm.tempus.R.string.drift_what_playlist) } else pl = r
     }
-    // Missing tracks downloading: state every 2 s, list (with the arrived tracks) every 10 s
+    // songs being saved: follows the download queue step by step
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            var tick = 0
-            var idle = 0
-            while (true) {
-                val b = withContext(Dispatchers.IO) { DriftSpotify.downloadState(id) }
-                val wasActive = bulk?.active == true
-                bulk = b
-                // after the last download Navidrome still has to scan: keep reloading the list for a while
-                if (b?.active == true) idle = 0 else idle++
-                val active = b?.active == true || (b != null && b.total > 0 && idle < 40)
-                if (active && tick % 5 == 4) withContext(Dispatchers.IO) { DriftSpotify.playlist(id) }?.let { pl = it }
-                tick++
-                kotlinx.coroutines.delay(if (active) 2000 else 15000)
-            }
+            com.eddyizm.tempus.lite.LiteDownloads.items.collect { bulk = withContext(Dispatchers.Default) { DriftSpotify.downloadState(id) } }
         }
     }
 
@@ -415,9 +403,11 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                     if (p != null && missing > 0) Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                         Pill(stringResource(R.string.lite_download_count, missing), filled = false, enabled = bulk?.active != true) {
                             scope.launch {
-                                val b = withContext(Dispatchers.IO) { DriftSpotify.downloadMissing(id).also { if (it != null && !p.followed) DriftSpotify.follow(id, true) } }
-                                if (b != null && !p.followed) pl = p.copy(followed = true, autoDownload = true)
-                                if (b == null) toast(ctx.getString(R.string.drift_request_failed)) else { bulk = b; toast(ctx.getString(R.string.lite_download_started)) }
+                                // a saved playlist stays offline from now on; an artist is followed only with its own button
+                                val keep = !p.followed && !id.startsWith("dzartist:")
+                                val b = withContext(Dispatchers.IO) { DriftSpotify.downloadMissing(id).also { if (it != null && keep) DriftSpotify.follow(id, true) } }
+                                if (b != null && keep) pl = p.copy(followed = true, autoDownload = true)
+                                if (b == null) toast(ctx.getString(R.string.drift_request_failed)) else { bulk = b; toast(ctx.getString(com.eddyizm.tempus.lite.LiteDownloads.startedMessage())) }
                             }
                         }
                     }

@@ -110,10 +110,29 @@ object SpeakerRelay {
         }
     }
 
-    /** IPv4 address of the phone on Wi-Fi/Ethernet (site-local). */
-    private fun lanAddress(): Inet4Address? = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isVirtual }
+    /**
+     * IPv4 address of the phone on the network the speakers are on: Wi-Fi or Ethernet as Android reports them. Mobile
+     * data and VPNs often have a private address too, which a speaker cannot reach.
+     */
+    private fun lanAddress(): Inet4Address? = wifiAddress() ?: runCatching {
+        // the phone's own hotspot is not among Android's networks
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isVirtual && isLanName(it.name) }
             .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
             .firstOrNull { it.isSiteLocalAddress }
     }.getOrNull()
+
+    @Suppress("DEPRECATION") // allNetworks: Wi-Fi may not be the default network (VPN, no internet)
+    private fun wifiAddress(): Inet4Address? = runCatching {
+        val cm = com.eddyizm.tempus.App.getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.allNetworks.filter { n ->
+            val caps = cm.getNetworkCapabilities(n)
+            caps != null && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) &&
+                (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+        }.flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }.map { it.address }
+            .filterIsInstance<Inet4Address>().firstOrNull { it.isSiteLocalAddress }
+    }.getOrNull()
+
+    private val NOT_LAN = Regex("^(rmnet|r_rmnet|ccmni|pdp|ppp|tun|tap|wg|ipsec|clat|v4-).*")
+    /** False for the interfaces of mobile data and VPNs. */
+    internal fun isLanName(name: String): Boolean = !NOT_LAN.matches(name)
 }

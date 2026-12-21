@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -131,9 +132,11 @@ abstract class LiteFragment : Fragment() {
         val f = browser ?: return
         val songs = ids.mapNotNull { LiteTracks.child(it) }
         if (songs.isEmpty()) return
+        // a song missing from the index is left out: the position is looked up again
+        val at = songs.indexOfFirst { it.id == ids.getOrNull(index) }.let { if (it < 0) index.coerceIn(0, songs.lastIndex) else it }
         f.addListener({
             runCatching { f.get() }.getOrNull()?.let { b ->
-                MediaManager.startQueue(f, songs, index.coerceIn(0, songs.lastIndex))
+                MediaManager.startQueue(f, songs, at)
                 (activity as? MainActivity)?.setBottomSheetInPeek(true)
             }
         }, androidx.core.content.ContextCompat.getMainExecutor(requireContext()))
@@ -175,11 +178,13 @@ class LiteSearchFragment : LiteFragment() {
     override fun Screen() {
         var q by remember { mutableStateOf("") }
         var loading by remember { mutableStateOf(false) }
+        var offline by remember { mutableStateOf(false) }
+        var retry by remember { mutableIntStateOf(0) }
         var songs by remember { mutableStateOf<List<LiteCatalog.RawTrack>>(emptyList()) }
         var artists by remember { mutableStateOf<List<LiteCatalog.ArtistHit>>(emptyList()) }
         var albums by remember { mutableStateOf<List<LiteCatalog.AlbumHit>>(emptyList()) }
-        LaunchedEffect(q) {
-            if (q.isBlank()) { songs = emptyList(); artists = emptyList(); albums = emptyList(); loading = false; return@LaunchedEffect }
+        LaunchedEffect(q, retry) {
+            if (q.isBlank()) { offline = false; songs = emptyList(); artists = emptyList(); albums = emptyList(); loading = false; return@LaunchedEffect }
             delay(450)
             loading = true
             val query = q
@@ -190,6 +195,8 @@ class LiteSearchFragment : LiteFragment() {
                 launch { val r = withContext(Dispatchers.IO) { LiteCatalog.searchAlbums(query, 10) }; albums = r }
                 launch { val r = withContext(Dispatchers.IO) { LiteCatalog.searchTracks(query) }; songs = r }
             }
+            offline = songs.isEmpty() && artists.isEmpty() && albums.isEmpty() &&
+                withContext(Dispatchers.IO) { com.eddyizm.tempus.util.NetworkUtil.isOffline() }
             loading = false
         }
         // suggestions while typing: recent searches, then your songs and artists, then the online catalog
@@ -304,7 +311,10 @@ class LiteSearchFragment : LiteFragment() {
                 }
             }
             if (!loading && q.isNotBlank() && songs.isEmpty() && artists.isEmpty() && albums.isEmpty()) item {
-                Text(stringResource(R.string.lite_no_results), color = LLo, modifier = Modifier.padding(16.dp))
+                Column(Modifier.padding(16.dp)) {
+                    Text(stringResource(if (offline) R.string.lite_search_offline else R.string.lite_no_results), color = LLo)
+                    if (offline) { Spacer(Modifier.height(12.dp)); Pill(stringResource(R.string.lite_retry)) { retry++ } }
+                }
             }
         }
     }
@@ -380,7 +390,9 @@ fun LiteOnboarding(onLanguage: (String) -> Unit, onDone: () -> Unit) {
     fun go(s: Int) { step = s; prefs.edit().putInt("lite_onboarding_step", s).apply() }
     var name by remember { mutableStateOf(LiteApp.name) }
     val genres = remember { mutableStateListOf<Int>().apply { addAll(LiteApp.genres) } }
-    val picked = remember { mutableStateListOf<Long>() }
+    // opened again from Settings: the artists already followed are there, selected
+    val following = remember { LiteCatalog.followedArtistHits() }
+    val picked = remember { mutableStateListOf<Long>().apply { addAll(following.map { it.id }) } }
     var suggestions by remember { mutableStateOf<List<LiteCatalog.ArtistHit>>(emptyList()) }
     var q by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<LiteCatalog.ArtistHit>>(emptyList()) }
@@ -419,7 +431,7 @@ fun LiteOnboarding(onLanguage: (String) -> Unit, onDone: () -> Unit) {
             }
             2 -> {
                 Title(stringResource(R.string.lite_favorite_genres), "")
-                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LiteApp.GENRES.forEach { g ->
                         val id = g.id
                         val label = if (g.res != 0) stringResource(g.res) else g.name
@@ -442,7 +454,7 @@ fun LiteOnboarding(onLanguage: (String) -> Unit, onDone: () -> Unit) {
                 LaunchedEffect(retry) {
                     loadingSuggestions = true
                     val r = withContext(Dispatchers.IO) { LiteCatalog.genreArtists(LiteApp.genres.ifEmpty { listOf(132) }) }
-                    suggestions = r
+                    suggestions = if (r.isEmpty()) r else (following + r).distinctBy { it.id }
                     loadingSuggestions = false
                 }
                 LaunchedEffect(q, retry) {
@@ -591,15 +603,6 @@ internal fun PlaylistRow(name: String, sub: String, cover: String?, heart: Boole
     }
 }
 
-@Composable
-internal fun Arrows(canUp: Boolean, canDown: Boolean, up: () -> Unit, down: () -> Unit, remove: (() -> Unit)? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        GlyphButton("↑", stringResource(R.string.fixl_move_up), up, color = if (canUp) LHi else DriftPalette.textDisabled, fontSize = 22.sp, enabled = canUp, padding = PaddingValues(10.dp))
-        GlyphButton("↓", stringResource(R.string.fixl_move_down), down, color = if (canDown) LHi else DriftPalette.textDisabled, fontSize = 22.sp, enabled = canDown, padding = PaddingValues(10.dp))
-        if (remove != null) GlyphButton("✕", stringResource(R.string.fixl_remove), remove, color = DriftPalette.error, fontSize = 18.sp, padding = PaddingValues(10.dp))
-    }
-}
-
 // ------------------------------------------------------------------------------------------ playlist page
 
 class LitePlaylistPageFragment : LiteFragment() {
@@ -651,7 +654,7 @@ class LitePlaylistPageFragment : LiteFragment() {
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (missing > 0) RoundAction(R.drawable.ic_download, stringResource(R.string.lite_save_offline, missing)) {
                             val n = LiteDownloads.enqueue(ids)
-                            toast(getString(if (n > 0) R.string.lite_download_started else R.string.lite_already_downloading))
+                            toast(getString(if (n > 0) LiteDownloads.startedMessage() else R.string.lite_already_downloading))
                         }
                         if (!isLiked) RoundAction(if (editing) R.drawable.ic_close else R.drawable.ic_playlist, stringResource(if (editing) R.string.lite_done else R.string.lite_edit),
                             active = editing, enabled = ids.isNotEmpty() || editing) { editing = !editing }
@@ -695,12 +698,6 @@ class LitePlaylistPageFragment : LiteFragment() {
             }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FlowRowButtons(content: @Composable () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 /** Round icon button of a page header: a quiet glass disc, or the accent-filled primary action. */
@@ -795,6 +792,7 @@ private fun DownloadRow(q: LiteDownloads.Item) {
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(t.title, color = LHi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val (label, color) = when (q.state) {
+                LiteDownloads.S.WAITING -> stringResource(R.string.lite_state_waiting_wifi) to LLo
                 LiteDownloads.S.QUEUED -> stringResource(R.string.lite_state_queued) to LLo
                 LiteDownloads.S.SEARCHING -> stringResource(R.string.lite_state_searching) to LAcc
                 LiteDownloads.S.DOWNLOADING -> (if (q.progress > 0) stringResource(R.string.lite_state_downloading_pct, q.progress.toInt()) else stringResource(R.string.lite_state_downloading)) to LAcc
@@ -804,7 +802,7 @@ private fun DownloadRow(q: LiteDownloads.Item) {
                 LiteDownloads.S.DONE -> stringResource(R.string.lite_state_saved) to LAcc
             }
             Text("${t.artist} · $label", color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (q.pending) {
+            if (q.active) {
                 val mod = Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
                 if (q.state == LiteDownloads.S.DOWNLOADING && q.progress > 0)
                     androidx.compose.material3.LinearProgressIndicator(progress = { q.progress / 100f }, color = LAcc, trackColor = DriftPalette.cardHi, gapSize = 0.dp, drawStopIndicator = {}, modifier = mod)

@@ -77,7 +77,9 @@ object LiteHome {
     )
 
     private val prefs get() = App.getInstance().preferences
-    val hidden: Set<String> get() = prefs.getStringSet(KEY, emptySet()).orEmpty()
+    var hidden: Set<String>
+        get() = prefs.getStringSet(KEY, emptySet()).orEmpty()
+        set(v) { prefs.edit().putStringSet(KEY, v).apply() }
     fun shown(key: String) = key !in hidden
     fun setShown(key: String, on: Boolean) {
         prefs.edit().putStringSet(KEY, hidden.toMutableSet().apply { if (on) remove(key) else add(key) }).apply()

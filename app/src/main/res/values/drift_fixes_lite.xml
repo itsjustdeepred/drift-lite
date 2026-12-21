@@ -2,9 +2,6 @@
 <!-- Drift Lite: strings added with the review fixes (English default; Italian in values-it) -->
 <resources>
     <string name="fixl_playlist">Playlist</string>
-    <string name="fixl_move_up">Move up</string>
-    <string name="fixl_move_down">Move down</string>
-    <string name="fixl_remove">Remove</string>
     <string name="fixl_artists_load_failed">Can\'t load the artists: check your connection and try again</string>
     <string name="fixl_recent_searches">Recent searches</string>
     <string name="fixl_browse">Browse</string>

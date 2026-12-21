@@ -300,7 +300,7 @@ class OutputEqController(
             // Drift: productName does not need BLUETOOTH_CONNECT; the address (even anonymized)
             // tells apart two devices with the same name.
             val name = device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth"
-            val address = device.address.orEmpty()
+            val address = if (android.os.Build.VERSION.SDK_INT >= 28) device.address.orEmpty() else ""
             AudioOutput("bt:$address|$name", OutputKind.BLUETOOTH, name)
         }
         in WIRED_TYPES -> wired

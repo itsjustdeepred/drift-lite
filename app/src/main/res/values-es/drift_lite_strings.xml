@@ -219,4 +219,7 @@
     <string name="lite_group_saved">Guardadas</string>
     <string name="drift_rebuilt_prefix">Reconstruida</string>
     <string name="drift_track_skipped">«%1$s» no está disponible ahora, se salta</string>
+    <string name="lite_download_waiting_wifi">Esperando el Wi-Fi: empezará sola</string>
+    <string name="lite_state_waiting_wifi">esperando el Wi-Fi</string>
+    <string name="lite_search_offline">Estás sin conexión: para buscar necesitas conexión</string>
 </resources>

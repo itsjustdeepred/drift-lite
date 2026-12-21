@@ -134,11 +134,20 @@ object YouTubeMusic {
                 } catch (e: java.io.IOException) {
                     if (++failures >= ATTEMPTS) { Log.w(TAG, "save: gave up at $done of $total", e); return null }
                     Log.w(TAG, "save: $e at $done of $total, going on with another address")
-                    audio = get(true, audio.itag) ?: return null
+                    // a moment without network must not lose the song: each try waits a little longer
+                    if (!pause(1000L shl (failures - 1).coerceAtMost(3), cancelled)) return null
+                    get(true, audio.itag)?.let { audio = it }
                 }
             }
         }
         return audio
+    }
+
+    /** False if cancelled meanwhile. */
+    private fun pause(ms: Long, cancelled: () -> Boolean): Boolean {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) { if (cancelled()) return false; Thread.sleep(100) }
+        return true
     }
 
     private val VIDEO_ID = Regex("""[?&]v=([A-Za-z0-9_-]{11})""")
@@ -158,7 +167,7 @@ object YouTubeMusic {
     }
 
     /** Matching rule version: videos found with an older rule are searched again. */
-    const val FIND_VERSION = 2
+    const val FIND_VERSION = 3
 
     /**
      * id of the right YouTube Music video, or null. The title alone is not enough (searching "Numb Linkin Park"
@@ -183,6 +192,8 @@ object YouTubeMusic {
                     val d = abs(i.duration - duration)
                     score += when { d <= 2 -> 4.0; d <= 6 -> 3.0; d <= 15 -> 1.0; d <= 40 -> -1.0; else -> -4.0 }
                 }
+                // a concert recording only for a concert recording
+                if (TextMatch.isLive(i.name) != TextMatch.isLive(title)) score -= 2.5
                 score to i
             }.maxByOrNull { it.first }
         }
@@ -193,19 +204,6 @@ object YouTubeMusic {
             ?: run { Thread.sleep(800); safe("$title $artist") }
         hit?.second?.let { VIDEO_ID.find(it.url)?.groupValues?.get(1) }
     } catch (e: Exception) { Log.w(TAG, "find $artist - $title", e); null }
-
-    data class Song(val videoId: String, val title: String, val artist: String, val duration: Int, val thumb: String?)
-
-    /** Search among YouTube Music songs. */
-    fun searchSongs(q: String): List<Song> = try {
-        init()
-        val s = ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
-        s.fetchPage()
-        s.initialPage.items.filterIsInstance<StreamInfoItem>().mapNotNull { i ->
-            val id = VIDEO_ID.find(i.url)?.groupValues?.get(1) ?: return@mapNotNull null
-            Song(id, i.name, i.uploaderName ?: "", i.duration.toInt(), i.thumbnails.maxByOrNull { it.width }?.url)
-        }
-    } catch (e: Exception) { Log.w(TAG, "search $q", e); emptyList() }
 
     /**
      * Best audio stream (usually Opus 160 kbps); the URL expires after a few hours.
