@@ -1,7 +1,9 @@
 package com.eddyizm.tempus.upnp
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpnpPlayerTest {
@@ -59,5 +61,31 @@ class UpnpPlayerTest {
         assertEquals(10_000L, UpnpPlayer.easedTowards(9_700, 10_000))
         assertEquals(10_999L, UpnpPlayer.easedTowards(11_300, 10_000))
         assertEquals(11_300L, UpnpPlayer.easedTowards(11_800, 10_000))
+    }
+
+    private val raw = "http://server/rest/stream?u=a&maxBitRate=0&format=raw&estimateContentLength=true&id=42"
+
+    @Test
+    fun aSonosGetsMp3InPlaceOfOpusAndHiRes() {
+        assertTrue(UpnpPlayer.needsMp3(raw, "opus", 48_000, 48_000))
+        assertTrue(UpnpPlayer.needsMp3(raw, "OPUS", 0, 48_000))
+        assertTrue(UpnpPlayer.needsMp3(raw, "flac", 96_000, 48_000))
+        assertFalse(UpnpPlayer.needsMp3(raw, "flac", 48_000, 48_000))
+        assertFalse(UpnpPlayer.needsMp3(raw, null, 0, 48_000))
+    }
+
+    @Test
+    fun aStreamTheServerConvertsIsJudgedByWhatItBecomes() {
+        assertFalse(UpnpPlayer.needsMp3(raw.replace("raw", "mp3"), "opus", 96_000, 48_000))
+        assertTrue(UpnpPlayer.needsMp3(raw.replace("raw", "opus"), "flac", 44_100, 48_000))
+        // the server decides: no format in the address
+        assertTrue(UpnpPlayer.needsMp3("http://server/rest/stream?u=a&id=42", "opus", 0, 48_000))
+    }
+
+    @Test
+    fun theFallbackAsksForMp3Once() {
+        val mp3 = "http://server/rest/stream?u=a&estimateContentLength=true&maxBitRate=320&format=mp3&id=42"
+        assertEquals(mp3, UpnpPlayer.mp3Fallback(raw))
+        assertEquals(mp3, UpnpPlayer.mp3Fallback(raw.replace("maxBitRate=0&format=raw", "maxBitRate=128&format=opus")))
     }
 }

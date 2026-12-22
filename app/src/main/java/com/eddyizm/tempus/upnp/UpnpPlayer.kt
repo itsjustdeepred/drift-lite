@@ -177,6 +177,7 @@ class UpnpPlayer(
 
     private val maxSampleRate = maxSampleRateFor(device)
 
+    // Sonos takes the hand-over of a file it cannot decode and then stays silent, so the format is checked first.
     // The queue rarely carries the sample rate, so the server is asked, off the main thread, before a hand-over.
     private fun checkedUrl(entry: Entry): String? {
         if (entry.checked || maxSampleRate == 0 || Looper.myLooper() == Looper.getMainLooper()) return entry.url
@@ -185,16 +186,20 @@ class UpnpPlayer(
         if (entry.item.mediaMetadata.extras?.getString("type") != Constants.MEDIA_TYPE_MUSIC) return url
         // Drift Lite: YouTube songs are relayed as AAC, nothing to ask a server
         if (com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(entry.item.mediaId)) return url
-        val known = entry.item.mediaMetadata.extras?.getInt("samplingRate", 0) ?: 0
-        val rate = if (known > 0) known else try {
-            App.getSubsonicClientInstance(false).browsingClient.getSong(entry.item.mediaId).execute()
-                .body()?.subsonicResponse?.song?.samplingRate ?: 0
+        val extras = entry.item.mediaMetadata.extras
+        var suffix = MusicUtil.sourceSuffix(extras)
+        var rate = extras?.getInt("samplingRate", 0) ?: 0
+        if (!needsMp3(url, suffix, rate, maxSampleRate) && (rate <= 0 || suffix.isNullOrEmpty())) try {
+            val song = App.getSubsonicClientInstance(false).browsingClient.getSong(entry.item.mediaId).execute()
+                .body()?.subsonicResponse?.song
+            if (rate <= 0) rate = song?.samplingRate ?: 0
+            if (suffix.isNullOrEmpty()) suffix = song?.suffix
         } catch (e: Exception) {
-            Log.d(TAG, "no sample rate for ${entry.item.mediaId}", e); 0
+            Log.d(TAG, "no format for ${entry.item.mediaId}", e)
         }
-        if (rate > maxSampleRate) {
-            Log.i(TAG, "${entry.item.mediaId} at $rate Hz, above ${device.friendlyName}: sending mp3")
-            entry.url = hiResFallback(url)
+        if (needsMp3(url, suffix, rate, maxSampleRate)) {
+            Log.i(TAG, "${entry.item.mediaId} is $suffix at $rate Hz, not for ${device.friendlyName}: sending mp3")
+            entry.url = mp3Fallback(url)
         }
         return entry.url
     }
@@ -1260,13 +1265,24 @@ class UpnpPlayer(
         fun maxSampleRateFor(device: UpnpDevice): Int =
             if (device.manufacturer.contains("Sonos", ignoreCase = true)) 48_000 else 0
 
-        // The server's mp3 at 320, in place of a file the renderer cannot decode.
-        internal fun hiResFallback(url: String): String {
-            // Already transcoded by the app's own settings: lossy at most 48 kHz, which Sonos plays.
-            if (url.contains("format=") && !url.contains("format=raw")) return url
-            val base = url.replace(Regex("&maxBitRate=\\d+"), "").replace(Regex("&format=\\w+"), "")
-            return base.replace("&id=", "&maxBitRate=320&format=mp3&id=")
+        /** The format the server is asked to convert to in [url], null when it sends the file as it is. */
+        private fun convertedTo(url: String): String? =
+            Regex("[?&]format=([^&]+)").find(url)?.groupValues?.get(1)?.lowercase()?.takeIf { it != "raw" }
+
+        /**
+         * Whether a Sonos cannot play what [url] delivers: Opus, or a file above [maxSampleRate]. [suffix] and [rate]
+         * describe the file on the server, and count only when it is sent as it is.
+         */
+        internal fun needsMp3(url: String, suffix: String?, rate: Int, maxSampleRate: Int): Boolean {
+            // Already transcoded by the app's own settings: lossy at most 48 kHz, which Sonos plays unless it is Opus.
+            convertedTo(url)?.let { return it == "opus" }
+            return suffix.equals("opus", ignoreCase = true) || rate > maxSampleRate
         }
+
+        // The server's mp3 at 320, in place of a file the renderer cannot decode.
+        internal fun mp3Fallback(url: String): String =
+            url.replace(Regex("&maxBitRate=\\d+"), "").replace(Regex("&format=\\w+"), "")
+                .replace("&id=", "&maxBitRate=320&format=mp3&id=")
 
         /**
          * A renderer reports whole seconds, so [reading] means anywhere up to a second later. The bar
