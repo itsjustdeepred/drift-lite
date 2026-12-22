@@ -1,5 +1,6 @@
 package com.eddyizm.tempus.lite
 
+import com.eddyizm.tempus.ui.components.edgeStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

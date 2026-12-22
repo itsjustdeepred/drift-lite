@@ -102,6 +102,7 @@ object DriftAccent {
     fun apply(context: Context) {
         val c = color
         val i = PRESETS.indices.minByOrNull { distance(PRESETS[it].color, c) } ?: return
+        context.theme.applyStyle(R.style.DriftClean, true)
         context.theme.applyStyle(OVERLAYS[i], true)
 
     }

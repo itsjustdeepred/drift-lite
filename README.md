@@ -62,7 +62,7 @@ playlists for those genres and new releases from the artists you follow.
 <a name="compare"></a>
 <img src="docs/sections/compare.svg" width="100%" alt="Drift or Drift Lite?"/>
 
-Two apps with the same look, for two different needs.
+Two apps, for two different needs.
 
 | | **Drift Lite** | **Drift** |
 |:--|:--|:--|
@@ -153,7 +153,7 @@ Subsonic server, and Jellyfin or Emby, and comes with <strong>Undertow</strong>,
 <li>builds daily mixes from what you listen to (with AudioMuse-AI)</li>
 <li>shows waveforms, and more</li>
 </ul>
-<p>Same look and feel, two different needs.</p>
+<p>Two apps, two different needs.</p>
 </blockquote>
 </details>
 <br/>
@@ -221,7 +221,7 @@ Drift Lite is free and has no ads. If you'd like to say thanks, you can send som
 
 <table><tr>
 <td><img src="docs/eth-qr.svg" width="150" alt="ETH address QR code"/></td>
-<td><b>Ethereum (ETH)</b><br/><code>0x601987B3ACfe5F48a8a8e4958d4949a43d007464</code><br/><sub>The same address is in the app, under Settings → About.</sub></td>
+<td><b>Ethereum (ETH)</b><br/><code>0x601987B3ACfe5F48a8a8e4958d4949a43d007464</code><br/><sub>The same address is in the app, at the bottom of Settings: "Send ETH" opens your wallet.</sub></td>
 </tr></table>
 
 <br/><br/>

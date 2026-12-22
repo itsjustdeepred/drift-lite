@@ -56,6 +56,7 @@ public class PlayerBottomSheetFragment extends Fragment {
         return com.eddyizm.tempus.ui.components.DriftPalette.playerInflater(super.onGetLayoutInflater(savedInstanceState));
     }
 
+    private kotlin.jvm.functions.Function1<Integer, kotlin.Unit> coverColorListener;
     private boolean remoteVisible = false;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener lanSwitchListener = (prefs, key) -> {
         if (Preferences.LAN_REMOTE_ENABLED.equals(key)) renderRemote(com.eddyizm.tempus.lan.LanRemoteSession.current());
@@ -88,15 +89,16 @@ public class PlayerBottomSheetFragment extends Fragment {
         initQueueBridge(playbackViewModel);
         setHeaderBookmarksButton();
         bind.playerHeaderLayout.playerHeaderDevicesButton.setOnClickListener(v -> com.eddyizm.tempus.helper.DriftDevices.show(requireActivity()));
+        tintHeader();
         // Drift: mini player and player background tinted with the cover color
-        com.eddyizm.tempus.helper.DriftColors.removeAllListeners();
-        com.eddyizm.tempus.helper.DriftColors.addListener(color -> {
+        coverColorListener = color -> {
             if (bind == null) return kotlin.Unit.INSTANCE;
             com.eddyizm.tempus.helper.DriftColors.paintCard(bind.playerHeaderLayout.playerHeaderCard, color);
             com.eddyizm.tempus.helper.DriftColors.paintPlayer(bind.playerBodyLayout.playerBodyRoot, color);
             com.eddyizm.tempus.helper.DriftColors.paintBackdrop(bind.playerBodyLayout.playerBackdrop);
             return kotlin.Unit.INSTANCE;
-        });
+        };
+        com.eddyizm.tempus.helper.DriftColors.addListener(coverColorListener);
         com.eddyizm.tempus.lan.LanRemoteSession.state().observe(getViewLifecycleOwner(), this::renderRemote);
         // Settings is a fragment in this activity, so a flipped switch is heard here rather than on resume.
         com.eddyizm.tempus.App.getInstance().getPreferences().registerOnSharedPreferenceChangeListener(lanSwitchListener);
@@ -133,7 +135,7 @@ public class PlayerBottomSheetFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        com.eddyizm.tempus.helper.DriftColors.removeAllListeners();
+        com.eddyizm.tempus.helper.DriftColors.removeListener(coverColorListener);
         if (playerQueueBridge != null && playerQueueBridge.isQueueOpen()) {
             playerQueueBridge.closeQueue();
         }
@@ -152,6 +154,24 @@ public class PlayerBottomSheetFragment extends Fragment {
         bind = null;
     }
 
+    /** Clean look: the mini player follows the light or dark theme, while the full player stays dark. */
+    private void tintHeader() {
+        if (!com.eddyizm.tempus.ui.components.DriftPalette.clean) return;
+        boolean dark = com.eddyizm.tempus.ui.components.DriftPalette.getDark();
+        int hi = dark ? 0xFFFFFFFF : 0xFF000000;
+        android.content.res.ColorStateList icons = android.content.res.ColorStateList.valueOf(hi);
+        com.eddyizm.tempus.databinding.PlayerHeaderBottomSheetBinding h = bind.playerHeaderLayout;
+        h.playerHeaderMediaTitleLabel.setTextColor(hi);
+        h.playerHeaderMediaArtistLabel.setTextColor(dark ? 0xFF9A9AA1 : 0xFF6A6A70);
+        for (View v : new View[]{h.playerHeaderButton, h.playerHeaderNextMediaButton, h.playerHeaderPreviousMediaButton,
+                h.playerHeaderRewindMediaButton, h.playerHeaderFastForwardMediaButton, h.playerHeaderBookmarkMediaButton})
+            v.setBackgroundTintList(icons);
+        h.playerHeaderDevicesButton.setImageTintList(icons);
+        h.playerHeaderRemoteButton.setImageTintList(icons);
+        h.playerHeaderSeekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(com.eddyizm.tempus.helper.DriftAccent.textColor()));
+        h.playerHeaderSeekBar.setProgressBackgroundTintList(icons);
+    }
+
     private void customizeBottomSheetAction() {
         bind.playerHeaderLayout.playerHeaderRemoteButton.setOnClickListener(v -> com.eddyizm.tempus.lan.LanDevicePicker.toggle(requireActivity()));
         bind.playerHeaderLayout.getRoot().setOnClickListener(view -> ((MainActivity) requireActivity()).expandBottomSheet());
@@ -165,7 +185,7 @@ public class PlayerBottomSheetFragment extends Fragment {
     private void skip(boolean next) {
         if (bind == null) return;
         if (com.eddyizm.tempus.lan.LanRemoteSession.isActive()) { com.eddyizm.tempus.lan.LanRemoteSession.command(next ? "next" : "previous"); return; }
-        // a swipe always changes song (the previous button restarts the song after its first seconds)
+        // the swipe and the mini player button always change song (the previous button restarts the song after its first seconds)
         if (mediaBrowserListenableFuture != null && mediaBrowserListenableFuture.isDone()) {
             try {
                 MediaBrowser browser = mediaBrowserListenableFuture.get();
@@ -240,7 +260,9 @@ public class PlayerBottomSheetFragment extends Fragment {
         defineProgressBarHandler(mediaBrowser);
         setMediaControllerUI(mediaBrowser);
         setMetadata(mediaBrowser.getMediaMetadata());
-        setContentDuration(mediaBrowser.getContentDuration());
+        setContentDuration(mediaBrowser);
+        // also while paused: the bar tells where the song was left
+        setProgress(mediaBrowser);
         setPlayingState(mediaBrowser.isPlaying());
         setHeaderMediaController();
         setHeaderNextButtonState(mediaBrowser.hasNextMediaItem());
@@ -250,20 +272,21 @@ public class PlayerBottomSheetFragment extends Fragment {
             public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
                 setMediaControllerUI(mediaBrowser);
                 setMetadata(mediaBrowser.getMediaMetadata());
-                setContentDuration(mediaBrowser.getContentDuration());
+                setContentDuration(mediaBrowser);
             }
 
             @Override
             public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPosition, @NonNull Player.PositionInfo newPosition, int reason) {
                 setMediaControllerUI(mediaBrowser);
-                setContentDuration(mediaBrowser.getContentDuration());
+                setContentDuration(mediaBrowser);
+                setProgress(mediaBrowser);
             }
 
             @Override
             public void onMediaMetadataChanged(@NonNull MediaMetadata mediaMetadata) {
                 setMediaControllerUI(mediaBrowser);
                 setMetadata(mediaMetadata);
-                setContentDuration(mediaBrowser.getContentDuration());
+                setContentDuration(mediaBrowser);
             }
 
             @Override
@@ -377,20 +400,23 @@ public class PlayerBottomSheetFragment extends Fragment {
                     bind.playerHeaderLayout.playerHeaderFastForwardMediaButton.setVisibility(View.VISIBLE);
                     bind.playerHeaderLayout.playerHeaderRewindMediaButton.setVisibility(View.VISIBLE);
                     bind.playerHeaderLayout.playerHeaderNextMediaButton.setVisibility(View.GONE);
+                    bind.playerHeaderLayout.playerHeaderPreviousMediaButton.setVisibility(View.INVISIBLE);
                     break;
                 case Constants.MEDIA_TYPE_MUSIC:
                 default:
                     bind.playerHeaderLayout.playerHeaderFastForwardMediaButton.setVisibility(View.GONE);
                     bind.playerHeaderLayout.playerHeaderRewindMediaButton.setVisibility(View.GONE);
                     bind.playerHeaderLayout.playerHeaderNextMediaButton.setVisibility(View.VISIBLE);
+                    bind.playerHeaderLayout.playerHeaderPreviousMediaButton.setVisibility(View.VISIBLE);
                     break;
             }
         }
     }
 
-    private void setContentDuration(long duration) {
+    private void setContentDuration(MediaBrowser player) {
         if (com.eddyizm.tempus.lan.LanRemoteSession.isActive() || bind == null) return;
-        bind.playerHeaderLayout.playerHeaderSeekBar.setMax((int) (duration / 1000));
+        int max = com.eddyizm.tempus.helper.MiniProgress.seconds(player.getContentDuration(), player.getMediaMetadata());
+        if (bind.playerHeaderLayout.playerHeaderSeekBar.getMax() != max) bind.playerHeaderLayout.playerHeaderSeekBar.setMax(max);
     }
 
     private void setProgress(MediaBrowser mediaBrowser) {
@@ -399,8 +425,10 @@ public class PlayerBottomSheetFragment extends Fragment {
                     (com.eddyizm.tempus.lan.LanRemoteSession.current().positionAt(android.os.SystemClock.elapsedRealtime()) / 1000), true);
             return;
         }
-        if (bind != null)
-            bind.playerHeaderLayout.playerHeaderSeekBar.setProgress((int) (mediaBrowser.getCurrentPosition() / 1000), true);
+        if (bind == null) return;
+        // a speaker or a converted stream tells the length only after the song has started
+        setContentDuration(mediaBrowser);
+        bind.playerHeaderLayout.playerHeaderSeekBar.setProgress((int) (mediaBrowser.getCurrentPosition() / 1000), true);
     }
 
     private void setPlayingState(boolean isPlaying) {
@@ -415,6 +443,10 @@ public class PlayerBottomSheetFragment extends Fragment {
             if (com.eddyizm.tempus.lan.LanRemoteSession.isActive())
                 com.eddyizm.tempus.lan.LanRemoteSession.command(com.eddyizm.tempus.lan.LanRemoteSession.current().getPlayWhenReady() ? "pause" : "play");
             else bind.getRoot().findViewById(R.id.exo_play_pause).performClick();
+        });
+        bind.playerHeaderLayout.playerHeaderPreviousMediaButton.setOnClickListener(view -> {
+            com.eddyizm.tempus.ui.glass.DriftHaptics.tick(view);
+            skip(false);
         });
         bind.playerHeaderLayout.playerHeaderNextMediaButton.setOnClickListener(view -> {
             com.eddyizm.tempus.ui.glass.DriftHaptics.tick(view);
@@ -474,6 +506,7 @@ public class PlayerBottomSheetFragment extends Fragment {
             bind.playerHeaderLayout.playerHeaderMediaArtistLabel.setVisibility(View.VISIBLE);
             bind.playerHeaderLayout.playerHeaderButton.setChecked(state.getPlayWhenReady());
             bind.playerHeaderLayout.playerHeaderButton.setEnabled(state.getConnected() && state.getCount() > 0);
+            bind.playerHeaderLayout.playerHeaderPreviousMediaButton.setVisibility(View.VISIBLE);
             bind.playerHeaderLayout.playerHeaderNextMediaButton.setVisibility(View.VISIBLE);
             bind.playerHeaderLayout.playerHeaderNextMediaButton.setEnabled(state.getConnected() && state.getHasNext());
             bind.playerHeaderLayout.playerHeaderNextMediaButton.setAlpha(state.getConnected() ? 1f : .3f);
@@ -495,7 +528,7 @@ public class PlayerBottomSheetFragment extends Fragment {
                 try {
                     MediaBrowser player = mediaBrowserListenableFuture.get();
                     setMediaControllerUI(player); setMetadata(player.getMediaMetadata());
-                    setPlayingState(player.isPlaying()); setContentDuration(player.getContentDuration());
+                    setPlayingState(player.isPlaying()); setContentDuration(player);
                     setHeaderNextButtonState(player.hasNextMediaItem()); setProgress(player);
                     if (player.getMediaItemCount() == 0) ((MainActivity) requireActivity()).setBottomSheetInPeek(false);
                 } catch (Exception ignored) { }
@@ -572,10 +605,9 @@ public class PlayerBottomSheetFragment extends Fragment {
     }
 
     private void runProgressBarHandler(boolean isPlaying) {
+        progressBarHandler.removeCallbacks(progressBarRunnable);  // one updater at a time
         if (isPlaying) {
             progressBarHandler.postDelayed(progressBarRunnable, 1000);
-        } else {
-            progressBarHandler.removeCallbacks(progressBarRunnable);
         }
     }
 

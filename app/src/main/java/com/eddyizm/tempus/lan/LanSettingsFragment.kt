@@ -76,6 +76,7 @@ class LanSettingsFragment : PreferenceFragmentCompat() {
         app = requireContext().applicationContext
         nsd = app.getSystemService(NsdManager::class.java)
         setPreferencesFromResource(R.xml.lan_preferences, rootKey)
+        com.eddyizm.tempus.ui.components.DriftSettingsCards.style(preferenceScreen)
         receiver = preference("lan_receiver_enabled")
         pairing = preference("lan_pairing_enabled")
         paired = preference("lan_paired_controllers")

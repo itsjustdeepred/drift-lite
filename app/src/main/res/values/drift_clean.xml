@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty here: Drift fills it in (src/full), Drift Lite keeps its surfaces -->
+<resources>
+    <style name="DriftClean" parent="" />
+</resources>

@@ -115,6 +115,12 @@ public class SettingsFragment extends Fragment {
 
     private void initAppBar() {
         bind.settingsToolbar.inflateMenu(R.menu.settings_menu);
+        if (com.eddyizm.tempus.ui.components.DriftPalette.clean) {
+            int page = com.eddyizm.tempus.ui.components.DriftPalette.groupedArgb();
+            bind.getRoot().setBackgroundColor(page);
+            bind.settingsToolbar.setBackgroundColor(page);
+            bind.settingsToolbar.setTitleCentered(true);
+        }
         String driftTitle = getArguments() != null ? getArguments().getString(DriftSettingsHomeFragment.ARG_CATEGORY) : null;
         bind.settingsToolbar.setTitle(driftTitle != null ? driftTitle : "");
         // Drift: inside a section search is not needed (few items, all already visible)
@@ -153,7 +159,15 @@ public class SettingsFragment extends Fragment {
     }
 
     private void updateSearchQuery(String query) {
+        if (!isAdded() || getChildFragmentManager().isStateSaved()) return;
         androidx.fragment.app.Fragment child = getChildFragmentManager().findFragmentById(R.id.settings_container);
+        // the entry screen has no preferences to search: the results take its place until the text is cleared
+        boolean entry = getArguments() == null || getArguments().getString(DriftSettingsHomeFragment.ARG_CATEGORY) == null;
+        boolean searching = !query.trim().isEmpty();
+        if (entry && searching != child instanceof SettingsContainerFragment) {
+            child = searching ? new SettingsContainerFragment() : new DriftSettingsHomeFragment();
+            getChildFragmentManager().beginTransaction().replace(R.id.settings_container, child).commitNow();
+        }
         SettingsContainerFragment prefFragment = child instanceof SettingsContainerFragment ? (SettingsContainerFragment) child : null;
         if (prefFragment != null) {
             prefFragment.setSearchQuery(query);

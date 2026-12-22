@@ -23,4 +23,17 @@
     <string name="ds_undertow_panel">Abrir o painel do Undertow</string>
     <string name="ds_undertow_panel_summary">Fontes de download, letras, paradas, mixes: tudo se configura lá</string>
     <string name="ds_sum_undertow">Downloads · Mixes · Letras</string>
+    <string name="dss_home">Início</string>
+    <string name="drift_home_suggest">Sugestões no painel de favoritos</string>
+    <string name="drift_home_suggest_summary">Preenche os lugares livres com álbuns e playlists recentes</string>
+    <string name="drift_home_restore">Restaurar sugestões removidas</string>
+    <string name="drift_home_restore_summary">Mostra de novo o que você removeu do Início</string>
+    <string name="drift_home_restored">Sugestões restauradas</string>
+    <string name="drift_order_reset">Redefinir a ordem das playlists</string>
+    <string name="drift_order_reset_summary">Primeiro os favoritos, depois as mais recentes</string>
+    <string name="drift_order_reset_done">Ordem das playlists redefinida</string>
+    <string name="drift_support_send">Enviar ETH</string>
+    <string name="drift_support_copy">Copiar endereço</string>
+    <string name="drift_support_no_wallet">Nenhuma carteira instalada: endereço copiado</string>
+    <string name="ds_private_session_summary">Não registra o que você ouve</string>
 </resources>

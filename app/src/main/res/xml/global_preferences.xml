@@ -104,7 +104,12 @@
             <Preference android:key="scan_library" android:title="@string/settings_scan_title" />
             <ListPreference android:layout_height="wrap_content" app:defaultValue="default" app:dialogTitle="@string/settings_music_library" app:key="active_music_folder_id" app:title="@string/settings_music_library" />
         </PreferenceCategory>
+        <PreferenceCategory app:title="@string/dss_home">
+            <SwitchPreference android:key="drift_home_suggest" android:title="@string/drift_home_suggest" android:summary="@string/drift_home_suggest_summary" android:defaultValue="true" />
+            <Preference android:key="drift_home_restore" android:title="@string/drift_home_restore" android:summary="@string/drift_home_restore_summary" />
+        </PreferenceCategory>
         <PreferenceCategory app:title="@string/dss_lib_sorting">
+            <Preference android:key="drift_order_reset" android:title="@string/drift_order_reset" android:summary="@string/drift_order_reset_summary" />
             <ListPreference app:defaultValue="ORDER_BY_NAME" app:dialogTitle="@string/settings_playlist_sort" app:entries="@array/playlist_sort_option_titles" app:entryValues="@array/playlist_sort_option_values" app:key="home_sort_playlists" app:title="@string/settings_playlist_sort" app:useSimpleSummaryProvider="true" />
             <SwitchPreference android:title="@string/settings_allow_playlist_duplicates" android:defaultValue="false" android:summary="@string/settings_allow_playlist_duplicates_summary" android:key="allow_playlist_duplicates" />
             <SwitchPreference android:title="@string/settings_artist_sort_by_album_count" android:defaultValue="false" android:summary="@string/settings_artist_sort_by_album_count_summary" android:key="artist_sort_by_album_count" />

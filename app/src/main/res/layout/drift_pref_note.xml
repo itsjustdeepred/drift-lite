@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: explanation of a group of settings, outside its card -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/summary"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="10dp"
+    android:textColor="@color/drift_text_lo"
+    android:textSize="13sp" />

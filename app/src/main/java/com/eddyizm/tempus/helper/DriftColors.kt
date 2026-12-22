@@ -26,8 +26,9 @@ object DriftColors {
     @JvmStatic
     fun addListener(l: (Int) -> Unit) { listeners += l; l(current) }
 
+    /** Each screen removes its own: when the activity is recreated the old one goes away after the new one has registered. */
     @JvmStatic
-    fun removeAllListeners() = listeners.clear()
+    fun removeListener(l: (Int) -> Unit) { listeners -= l }
 
     @JvmStatic
     fun fromBitmap(b: Bitmap): Int {
@@ -73,6 +74,14 @@ object DriftColors {
     @JvmStatic
     fun paintCard(v: View, color: Int) {
         val glass = com.eddyizm.tempus.ui.glass.GlassDrawable.attach(v, 20f)
+        if (com.eddyizm.tempus.ui.components.DriftPalette.clean) {
+            // same material as the bar below it; colors in code, the player is always inflated with the dark resources
+            val dark = com.eddyizm.tempus.ui.components.DriftPalette.dark
+            glass.glassTint = if (dark) 0xF01C1C1E.toInt() else 0xF0F9F9FB.toInt()
+            glass.solid = if (dark) 0xFF1C1C1E.toInt() else 0xFFF9F9FB.toInt()
+            glass.stroke = if (dark) 0x1FFFFFFF else 0x17000000
+            return
+        }
         glass.glassTint = (color and 0x00FFFFFF) or (0xF5 shl 24)
         glass.solid = color or (0xFF shl 24)
         glass.stroke = 0x29FFFFFF

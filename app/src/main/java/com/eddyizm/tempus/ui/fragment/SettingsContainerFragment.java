@@ -224,6 +224,7 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
             list.setClipToPadding(false);
             list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(),
                     Math.round(180 * getResources().getDisplayMetrics().density));
+            com.eddyizm.tempus.ui.components.DriftSettingsCards.attach(this);
             // hidden until the section filter has run, otherwise every inherited setting flashes for a frame
             list.setAlpha(0f);
             // safety net: never leave the page blank if no filter pass comes
@@ -358,6 +359,8 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
                 return true;
             });
         }
+
+        if (screen != null) com.eddyizm.tempus.ui.components.DriftSettingsCards.style(screen);
 
         // Drift: accent color, from the presets or with the picker
         Preference accent = findPreference("drift_accent_pick");

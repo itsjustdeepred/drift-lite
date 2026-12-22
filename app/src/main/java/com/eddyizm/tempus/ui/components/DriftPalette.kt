@@ -3,6 +3,7 @@ package com.eddyizm.tempus.ui.components
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.eddyizm.tempus.util.Preferences
 
 /**
@@ -11,6 +12,13 @@ import com.eddyizm.tempus.util.Preferences
  * system night mode changes). The accent stays in DriftAccent.
  */
 object DriftPalette {
+    /** Drift: neutral system greys, no colored glow. Drift Lite keeps its own look. */
+    @JvmField
+    val clean: Boolean = com.eddyizm.tempus.BuildConfig.FLAVOR == "full"
+
+    private fun pick(cleanDark: Long, cleanLight: Long, dark: Long, light: Long): Color =
+        Color(if (clean) (if (this.dark) cleanDark else cleanLight) else if (this.dark) dark else light)
+
     @JvmStatic
     var dark: Boolean = true
 
@@ -43,25 +51,28 @@ object DriftPalette {
     }
 
     /** Screen background. */
-    val bg: Color get() = if (black) Color(0xFF000000) else if (dark) Color(0xFF0B0B0F) else Color(0xFFF7F7F9)
+    val bg: Color get() = if (black) Color(0xFF000000) else pick(0xFF000000, 0xFFFFFFFF, 0xFF0B0B0F, 0xFFF7F7F9)
     /** Bottom sheets, dialogs, menus. */
-    val surface: Color get() = if (black) Color(0xFF0A0A0A) else if (dark) Color(0xFF17171C) else Color(0xFFFFFFFF)
+    val surface: Color get() = if (black) Color(0xFF0A0A0A) else pick(0xFF1C1C1E, 0xFFFFFFFF, 0xFF17171C, 0xFFFFFFFF)
     val sheet: Color get() = surface
+    /** Settings: page behind the grouped cards, and the cards. */
+    @JvmStatic val grouped: Color get() = if (!clean) bg else if (dark) bg else Color(0xFFF2F2F7)
+    @JvmStatic fun groupedArgb(): Int = grouped.toArgb()
     /** Cards and rows on the background. */
-    val card: Color get() = if (black) Color(0xFF121212) else if (dark) Color(0xFF1C1C22) else Color(0xFFECECF1)
+    val card: Color get() = if (black) Color(0xFF121212) else pick(0xFF1C1C1E, 0xFFF2F2F7, 0xFF1C1C22, 0xFFECECF1)
     /** Raised card / chip / input field. */
-    val cardHi: Color get() = if (black) Color(0xFF1E1E1E) else if (dark) Color(0xFF2A2A33) else Color(0xFFE0E0E7)
+    val cardHi: Color get() = if (black) Color(0xFF1E1E1E) else pick(0xFF2C2C2E, 0xFFE5E5EA, 0xFF2A2A33, 0xFFE0E0E7)
     val chip: Color get() = cardHi
     /** Item lifted while dragging (drawn with a shadow). */
-    val raised: Color get() = if (dark) Color(0xFF22222A) else Color(0xFFFFFFFF)
+    val raised: Color get() = pick(0xFF2C2C2E, 0xFFFFFFFF, 0xFF22222A, 0xFFFFFFFF)
     /** Primary text and icons. */
-    val text: Color get() = if (dark) Color.White else Color(0xFF111114)
+    val text: Color get() = pick(0xFFFFFFFF, 0xFF000000, 0xFFFFFFFF, 0xFF111114)
     /** Secondary text and icons. */
-    val textLo: Color get() = if (dark) Color(0xFFA7A7B3) else Color(0xFF5C5C66)
+    val textLo: Color get() = pick(0xFF9A9AA1, 0xFF6A6A70, 0xFFA7A7B3, 0xFF5C5C66)
     /** Translucent "glass" fill over the background. */
     val glass: Color get() = if (dark) Color(0x14FFFFFF) else Color(0x0A000000)
     /** Hairlines / separators. */
-    val divider: Color get() = if (dark) Color(0x14FFFFFF) else Color(0x14000000)
+    val divider: Color get() = pick(0x24FFFFFF, 0x1F000000, 0x14FFFFFF, 0x14000000)
     /** Thin borders around glass cards. */
     val border: Color get() = if (dark) Color(0x1FFFFFFF) else Color(0x1F000000)
     /** Outlines of buttons and inputs. */

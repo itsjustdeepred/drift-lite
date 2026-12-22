@@ -875,7 +875,7 @@ object Preferences {
     fun getDefaultDownloadViewType(): String {
         return App.getInstance().preferences.getString(
                 DEFAULT_DOWNLOAD_VIEW_TYPE,
-                Constants.DOWNLOAD_TYPE_TRACK
+                Constants.DOWNLOAD_TYPE_ALBUM
         )!!
     }
 

@@ -9,4 +9,5 @@
     <color name="drift_glass_solid">#F217171C</color>
     <color name="drift_glass_edge">#29FFFFFF</color>
     <color name="drift_nav_indicator">#1FFFFFFF</color>
+    <color name="drift_switch_off">#FF48484A</color>
 </resources>

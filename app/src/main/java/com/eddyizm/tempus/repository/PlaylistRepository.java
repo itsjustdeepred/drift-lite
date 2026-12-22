@@ -117,6 +117,9 @@ public class PlaylistRepository {
                 Set<String> remoteIds = new HashSet<>();
                 for (Playlist remote : playlists) {
                     remoteIds.add(remote.getId());
+                    // only this phone knows when a playlist was last played: keep it, the rows are replaced below
+                    for (Playlist cached : cachedPlaylists)
+                        if (remote.getId().equals(cached.getId())) remote.setLastPlayed(cached.getLastPlayed());
                 }
 
                 String server = Preferences.getServer();

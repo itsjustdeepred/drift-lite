@@ -26,4 +26,17 @@
     <string name="ds_undertow_panel_summary">Download sources, lyrics, charts, mixes: everything is set up there</string>
     <string name="ds_undertow_title" translatable="false">Undertow</string>
     <string name="ds_sum_undertow">Downloads · Mixes · Lyrics</string>
+    <string name="dss_home">Home</string>
+    <string name="drift_home_suggest">Suggestions in the favorites panel</string>
+    <string name="drift_home_suggest_summary">Fills the free places with recent albums and playlists</string>
+    <string name="drift_home_restore">Restore removed suggestions</string>
+    <string name="drift_home_restore_summary">Shows again what you removed from Home</string>
+    <string name="drift_home_restored">Suggestions restored</string>
+    <string name="drift_order_reset">Reset the playlist order</string>
+    <string name="drift_order_reset_summary">Back to favorites first, then the most recent</string>
+    <string name="drift_order_reset_done">Playlist order reset</string>
+    <string name="drift_support_send">Send ETH</string>
+    <string name="drift_support_copy">Copy address</string>
+    <string name="drift_support_no_wallet">No wallet app found: address copied</string>
+    <string name="ds_private_session_summary">Doesn\'t record what you listen to</string>
 </resources>

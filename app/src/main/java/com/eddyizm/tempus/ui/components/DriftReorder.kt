@@ -1,4 +1,4 @@
-package com.eddyizm.tempus.lite
+package com.eddyizm.tempus.ui.components
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 
 /**
- * Drift Lite: long-press a row and drag it to a new place (playlists, songs in a playlist).
+ * Long-press a row and drag it to a new place (playlists, songs in a playlist).
  * [canMove] says which LazyColumn keys take part; [onMove] swaps two of them in the data (called while dragging).
  */
 class ReorderState internal constructor(
