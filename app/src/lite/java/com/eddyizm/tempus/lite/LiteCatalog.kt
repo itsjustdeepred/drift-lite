@@ -335,12 +335,20 @@ object LiteCatalog {
 
     /** Opens the artist page from the name (player, track menu). Blocking. */
     @JvmStatic
-    fun artistRefByName(name: String?): Pair<String, ArtistHit>? {
-        val first = name?.split(Regex(",| feat\\.? | ft\\.? | & | x ", RegexOption.IGNORE_CASE))?.firstOrNull()?.trim().orEmpty()
+    fun artistRefByName(name: String?): Pair<String, ArtistHit>? =
+        artistByName(name) { searchArtists(it, 5) }?.let { "dzartist:${it.id}" to it }
+
+    /** The artist called [name], or the first one of "A, B" and "A feat. B". */
+    internal fun artistByName(name: String?, search: (String) -> List<ArtistHit>): ArtistHit? {
+        val whole = name?.trim().orEmpty()
+        val first = whole.split(Regex(",| feat\\.? | ft\\.? | & | x ", RegexOption.IGNORE_CASE)).first().trim()
         if (first.isEmpty()) return null
-        val hits = searchArtists(first, 5)
-        val h = hits.firstOrNull { TextMatch.norm(it.name) == TextMatch.norm(first) } ?: hits.firstOrNull() ?: return null
-        return "dzartist:${h.id}" to h
+        fun exact(hits: List<ArtistHit>, n: String) = hits.firstOrNull { TextMatch.norm(it.name) == TextMatch.norm(n) }
+        val hits = search(first)
+        val one = exact(hits, first)
+        // "Name, The Other" can be a single artist; Deezer also has little-known entries for duets, so the one with more fans wins
+        val single = if (whole == first) null else exact(search(whole), whole)?.takeIf { it.fans >= (one?.fans ?: 0) }
+        return single ?: one ?: hits.firstOrNull()
     }
 
     fun searchArtists(q: String, limit: Int = 8): List<ArtistHit> = runCatching {
