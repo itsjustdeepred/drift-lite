@@ -171,10 +171,21 @@ class UpnpPlayer(
         }
     }
 
-    private class Entry(val uid: Long, val item: MediaItem, var url: String?) {
+    private class Entry(val uid: Long, val item: MediaItem, private val askedUrl: String?) {
+        /** What the renderer is handed: [askedUrl], or its mp3 version (see [checkedUrl]). */
+        @Volatile var url: String? = askedUrl
         val tracks: Tracks = audioTracks(uid, mimeTypeFor(item, url))
         /** Set once the url has been checked against what the renderer can decode. */
         @Volatile var checked = false
+
+        /** The same song with other metadata (a heart, a rating): it keeps the mp3 version the renderer may be playing. */
+        fun replacing(old: Entry?): Entry {
+            if (old != null && old.askedUrl == askedUrl && old.url != old.askedUrl) {
+                url = old.url
+                checked = true
+            }
+            return this
+        }
     }
 
     private val maxSampleRate = maxSampleRateFor(device)
@@ -330,7 +341,10 @@ class UpnpPlayer(
         queue.subList(fromIndex, toIndex).clear()
         queue.addAll(
             fromIndex,
-            mediaItems.mapIndexed { i, item -> Entry(replaced.getOrNull(i)?.uid ?: nextUid++, item, streamUrl(item)) }
+            mediaItems.mapIndexed { i, item ->
+                val old = replaced.getOrNull(i)
+                Entry(old?.uid ?: nextUid++, item, streamUrl(item)).replacing(old)
+            }
         )
     }
 

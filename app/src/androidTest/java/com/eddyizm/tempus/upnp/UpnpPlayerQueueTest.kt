@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -226,6 +227,42 @@ class UpnpPlayerQueueTest {
 
         assertEquals(3, onMainGet { player.mediaItemCount })
         assertEquals("track-22", onMainGet { player.getMediaItemAt(1).mediaId })
+    }
+
+    /** The heart in the notification replaces the item; a Sonos playing it as mp3 must not start it again. */
+    @Test
+    fun ratingASongASonosGetsAsMp3DoesNotStartItAgain() {
+        val sonos = UpnpDevice.parseDescription(
+            description.replace("<friendlyName>", "<manufacturer>Sonos, Inc.</manufacturer><friendlyName>"),
+            "http://192.0.2.10:1549/"
+        ).single()
+        fun raw(id: String) = "http://192.0.2.50:4533/rest/stream?u=a&maxBitRate=0&format=raw&id=$id"
+        val mp3 = UpnpPlayer.mp3Fallback(raw("track-1"))
+        onMain {
+            player.release()
+            player = UpnpPlayer(controlPoint(), sonos, Looper.getMainLooper(), streamUrl = { raw(it.mediaId) })
+            player.setMediaItems(listOf(itemWith(1, "opus"), itemWith(2, "mp3")), 0, 0L)
+            player.playWhenReady = true
+        }
+        reportedTrackUri = mp3
+        assertTrue("never ready", awaitState(Player.STATE_READY))
+        SystemClock.sleep(2500)
+        assertEquals("the opus song was not sent as mp3", listOf(mp3), handovers.toList())
+        val before = actions.size
+
+        onMain {
+            val item = player.currentMediaItem!!
+            player.replaceMediaItem(
+                0,
+                item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setUserRating(HeartRating(true)).build()).build()
+            )
+        }
+        SystemClock.sleep(5000)
+
+        val after = actions.toList().drop(before)
+        assertTrue("no reading followed the heart, so this proves nothing: $after", after.contains("GetPositionInfo"))
+        assertFalse("the song was sent back to its start: $after", after.contains("Seek"))
+        assertEquals("the song was handed over again", listOf(mp3), handovers.toList())
     }
 
     /** Moving from one speaker to another: the old player is released after the new one has its addresses. */
