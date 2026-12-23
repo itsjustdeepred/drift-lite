@@ -178,7 +178,7 @@ class LiteSearchFragment : LiteFragment() {
     @kotlin.OptIn(ExperimentalGlideComposeApi::class)
     @Composable
     override fun Screen() {
-        var q by remember { mutableStateOf("") }
+        var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
         var loading by remember { mutableStateOf(false) }
         var offline by remember { mutableStateOf(false) }
         var retry by remember { mutableIntStateOf(0) }
