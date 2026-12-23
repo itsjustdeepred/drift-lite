@@ -33,6 +33,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val ARG_SINGLE_PAGE_MODE = "single_page_mode"
+private const val STATE_SERVER_ID = "selected_server_id"
 
 class LoginServerFragment : Fragment() {
     private var singlePageMode: Boolean = false
@@ -44,12 +45,14 @@ class LoginServerFragment : Fragment() {
     private lateinit var serverList: List<Server>
     private var selectedServerPosition: Int = 0
     private var isInitialSyncDone = false
+    private var restoredServerId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         arguments?.let {
             singlePageMode = it.getBoolean(ARG_SINGLE_PAGE_MODE)
         }
+        restoredServerId = savedInstanceState?.getString(STATE_SERVER_ID)
     }
 
     override fun onCreateView(
@@ -61,6 +64,12 @@ class LoginServerFragment : Fragment() {
         init()
 
         return binding.root
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val serverId = if (::serverList.isInitialized) serverList.getOrNull(selectedServerPosition)?.serverId else restoredServerId
+        outState.putString(STATE_SERVER_ID, serverId)
     }
 
     override fun onDestroyView() {
@@ -197,11 +206,25 @@ class LoginServerFragment : Fragment() {
             binding.serversList.setAdapter(adapter)
             // Don't start dropdown with blank item, use the first dummy item
             if (!isInitialSyncDone && serverList.isNotEmpty()) {
-                binding.serversList.setText(serverList[0].serverName, false)
+                if (restoredServerId != null) restoreSelection()
+                binding.serversList.setText(serverList[selectedServerPosition].serverName, false)
                 isInitialSyncDone = true
             }
             updateActions()
         }
+    }
+
+    /** Drift: after a rotation the fields come back by themselves, the server being edited does not. */
+    private fun restoreSelection() {
+        selectedServerPosition = serverList.indexOfFirst { it.serverId == restoredServerId }.coerceAtLeast(0)
+        applyServerTypeUi()
+        val local = binding.serverLocalUrlSwitch.isChecked
+        val cert = binding.serverCertSwitch.isChecked
+        val headers = binding.serverHeadersSwitch.isChecked
+        binding.serverLocalUrlFieldContainer.visibility = if (local) View.VISIBLE else View.GONE
+        binding.serverCertFieldContainer.visibility = if (cert) View.VISIBLE else View.GONE
+        binding.serverHeadersFieldContainer.visibility = if (headers) View.VISIBLE else View.GONE
+        setAdvancedOpen(local || cert || headers || binding.serverPlaintextPassowrd.isChecked)
     }
 
     /**
