@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class UpnpPlayerTest {
 
@@ -41,6 +42,19 @@ class UpnpPlayerTest {
         assertEquals("00:00:00", UpnpPlayer.asClock(0))
         assertEquals("01:01:01", UpnpPlayer.asClock(3_661_000))
         assertEquals("10:00:00", UpnpPlayer.asClock(36_000_000))
+    }
+
+    @Test
+    fun aSeekTargetKeepsLatinDigitsWhateverThePhonesLanguage() {
+        val before = Locale.getDefault()
+        try {
+            for (tag in listOf("ar-EG", "fa-IR", "mr-IN")) {
+                Locale.setDefault(Locale.forLanguageTag(tag))
+                assertEquals(tag, "00:01:30", UpnpPlayer.asClock(90_000))
+            }
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test

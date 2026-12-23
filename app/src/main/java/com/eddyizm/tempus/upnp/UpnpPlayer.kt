@@ -28,6 +28,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
 import com.google.common.util.concurrent.MoreExecutors
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -1308,7 +1309,8 @@ class UpnpPlayer(
         @JvmStatic
         fun asClock(millis: Long): String {
             val total = (millis / 1000).coerceAtLeast(0)
-            return "%02d:%02d:%02d".format(total / 3600, (total / 60) % 60, total % 60)
+            // Not the phone's locale: Arabic or Persian digits are not a clock to a renderer.
+            return "%02d:%02d:%02d".format(Locale.ROOT, total / 3600, (total / 60) % 60, total % 60)
         }
     }
 }
