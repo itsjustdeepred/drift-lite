@@ -419,8 +419,8 @@ class LoginServerFragment : Fragment() {
                 serverName = binding.serverNameField.text.toString(),
                 username = binding.serverUserField.text.toString(),
                 password = binding.serverPasswordField.text.toString(),
-                address = binding.serverPublicUrlField.text.toString(),
-                localAddress = binding.serverLocalUrlField.text.toString(),
+                address = binding.serverPublicUrlField.text.toString().trim(),
+                localAddress = binding.serverLocalUrlField.text.toString().trim(),
                 timestamp = System.currentTimeMillis(),
                 isLowSecurity = binding.serverPlaintextPassowrd.isChecked && serverType == ServerType.SUBSONIC,
                 clientCert = binding.serverCertField.text.toString(),
@@ -537,7 +537,7 @@ class LoginServerFragment : Fragment() {
             binding.serverLocalUrlField.error = errMsgEmpty
             return false
         } else if (binding.serverLocalUrlSwitch.isChecked
-            && !urlSanitization(binding.serverLocalUrlField.text.toString())
+            && !urlSanitization(binding.serverLocalUrlField.text.toString().trim())
         ) {
             binding.serverLocalUrlField.error = errMsgUrl
             return false
@@ -574,7 +574,7 @@ class LoginServerFragment : Fragment() {
             username = binding.serverUserField.text.toString(),
             password = typedPassword.ifEmpty { base?.password ?: "" },
             address = binding.serverPublicUrlField.text.toString().trim(),
-            localAddress = binding.serverLocalUrlField.text.toString(),
+            localAddress = binding.serverLocalUrlField.text.toString().trim(),
             timestamp = System.currentTimeMillis(),
             isLowSecurity = binding.serverPlaintextPassowrd.isChecked && selectedServerType() == ServerType.SUBSONIC,
             clientCert = binding.serverCertField.text.toString(),
