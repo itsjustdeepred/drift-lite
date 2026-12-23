@@ -111,6 +111,13 @@ object YouTubeMusic {
                     val req = okhttp3.Request.Builder().url(audio.url).header("User-Agent", UA)
                         .header("Range", "bytes=$done-${done + PIECE - 1}").build()
                     http.newCall(req).execute().use { r ->
+                        // another video, shorter than what is saved already: from the start
+                        if (r.code == 416 && done > 0) {
+                            done = 0
+                            total = -1
+                            out.setLength(0)
+                            return@use
+                        }
                         if (r.code != 206) throw java.io.IOException("HTTP ${r.code}")
                         val size = r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: throw java.io.IOException("no size")
                         if (total >= 0 && size != total) done = 0L.also { total = -1 } // not the same file any more: from the start
