@@ -164,6 +164,11 @@ public class MainActivity extends BaseActivity {
 
         isLandscape = (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);
 
+        // Drift: reopened from recents or recreated, Android hands back the intent that opened the app the first time:
+        // a voice request or a notification already handled then must not run again
+        if (savedInstanceState != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)
+            setIntent(new Intent(this, MainActivity.class));
+
         init();
         checkConnectionType();
         getOpenSubsonicExtensions();
