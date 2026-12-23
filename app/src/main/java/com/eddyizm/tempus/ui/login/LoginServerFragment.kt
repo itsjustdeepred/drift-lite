@@ -29,6 +29,7 @@ import com.eddyizm.tempus.util.CustomHeaders
 import com.eddyizm.tempus.viewmodel.ServerViewModel
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val ARG_SINGLE_PAGE_MODE = "single_page_mode"
@@ -406,8 +407,8 @@ class LoginServerFragment : Fragment() {
             if (!inputSanitization()) return@setOnClickListener
 
             var serverId: String
-            if (selectedServerPosition == 0) { // New server, we use db_row_total+1 as primary key
-                serverId = (serverList.count() + 1).toString()
+            if (selectedServerPosition == 0) { // New server: a count would repeat an id after a delete, and the insert replaces
+                serverId = UUID.randomUUID().toString()
             } else { // Known server, we use its original primary key (whatever it is set to)
                 serverId = serverList[selectedServerPosition].serverId
             }
