@@ -411,6 +411,13 @@ open class BaseSessionCallback(
         rating: Rating
     ): ListenableFuture<SessionResult> {
         val isStarring = (rating as HeartRating).isHeart
+        // Drift Lite: no server, the "Like" stays on the phone
+        if (com.eddyizm.tempus.BuildConfig.LITE && com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(mediaId)) {
+            com.eddyizm.tempus.flavor.FlavorHooks.setPhoneTrackLiked(mediaId, isStarring)
+            FavoriteRegistry.set(FavoriteRegistry.Kind.SONG, mediaId, isStarring)
+            updateMediaNotificationCustomLayout(session)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
         val record = (0 until session.player.mediaItemCount)
             .map { session.player.getMediaItemAt(it) }
             .firstOrNull { it.mediaId == mediaId }
