@@ -309,6 +309,7 @@
         <item>Standard</item>
         <item>Intern</item>
         <item>Extern</item>
+        <item>Parametrisch (AutoEq)</item>
     </string-array>
 
     <string-array name="aa_tab_titles">
