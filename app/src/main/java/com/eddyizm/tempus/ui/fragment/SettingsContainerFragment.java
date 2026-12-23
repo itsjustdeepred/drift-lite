@@ -329,8 +329,9 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
             }
         }
 
-        String driftCategory = getArguments() != null ? getArguments().getString(DriftSettingsHomeFragment.ARG_CATEGORY) : null;
-        if (driftCategory != null && screen != null) {
+        int driftCategoryRes = getArguments() != null ? getArguments().getInt(DriftSettingsHomeFragment.ARG_CATEGORY) : 0;
+        if (driftCategoryRes != 0 && screen != null) {
+            String driftCategory = getString(driftCategoryRes);
             java.util.List<Preference> others = new java.util.ArrayList<>();
             for (int i = 0; i < screen.getPreferenceCount(); i++) {
                 Preference pref = screen.getPreference(i);

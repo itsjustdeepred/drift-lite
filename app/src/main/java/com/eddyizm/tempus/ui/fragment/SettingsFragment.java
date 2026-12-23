@@ -62,8 +62,8 @@ public class SettingsFragment extends Fragment {
         // Add the PreferenceFragment only the first time
         if (savedInstanceState == null) {
             // Drift: without a category shows the Spotify-style entry screen, with a category only that section
-            String driftCategory = getArguments() != null ? getArguments().getString(DriftSettingsHomeFragment.ARG_CATEGORY) : null;
-            if (driftCategory == null) {
+            int driftCategory = getArguments() != null ? getArguments().getInt(DriftSettingsHomeFragment.ARG_CATEGORY) : 0;
+            if (driftCategory == 0) {
                 getChildFragmentManager()
                         .beginTransaction()
                         .replace(R.id.settings_container, new DriftSettingsHomeFragment())
@@ -73,7 +73,7 @@ public class SettingsFragment extends Fragment {
             }
             SettingsContainerFragment prefFragment = new SettingsContainerFragment();
             Bundle prefArgs = new Bundle();
-            prefArgs.putString(DriftSettingsHomeFragment.ARG_CATEGORY, driftCategory);
+            prefArgs.putInt(DriftSettingsHomeFragment.ARG_CATEGORY, driftCategory);
             prefFragment.setArguments(prefArgs);
 
             // Use the child fragment manager so the PreferenceFragment is scoped to this fragment
@@ -121,10 +121,10 @@ public class SettingsFragment extends Fragment {
             bind.settingsToolbar.setBackgroundColor(page);
             bind.settingsToolbar.setTitleCentered(true);
         }
-        String driftTitle = getArguments() != null ? getArguments().getString(DriftSettingsHomeFragment.ARG_CATEGORY) : null;
-        bind.settingsToolbar.setTitle(driftTitle != null ? driftTitle : "");
+        int driftTitle = getArguments() != null ? getArguments().getInt(DriftSettingsHomeFragment.ARG_CATEGORY) : 0;
+        bind.settingsToolbar.setTitle(driftTitle != 0 ? getString(driftTitle) : "");
         // Drift: inside a section search is not needed (few items, all already visible)
-        if (driftTitle != null) bind.settingsToolbar.getMenu().clear();
+        if (driftTitle != 0) bind.settingsToolbar.getMenu().clear();
         MenuItem searchItem = bind.settingsToolbar.getMenu().findItem(R.id.action_search);
         if (searchItem != null) {
             SearchView searchView = (SearchView) searchItem.getActionView();
@@ -162,7 +162,7 @@ public class SettingsFragment extends Fragment {
         if (!isAdded() || getChildFragmentManager().isStateSaved()) return;
         androidx.fragment.app.Fragment child = getChildFragmentManager().findFragmentById(R.id.settings_container);
         // the entry screen has no preferences to search: the results take its place until the text is cleared
-        boolean entry = getArguments() == null || getArguments().getString(DriftSettingsHomeFragment.ARG_CATEGORY) == null;
+        boolean entry = getArguments() == null || getArguments().getInt(DriftSettingsHomeFragment.ARG_CATEGORY) == 0;
         boolean searching = !query.trim().isEmpty();
         if (entry && searching != child instanceof SettingsContainerFragment) {
             child = searching ? new SettingsContainerFragment() : new DriftSettingsHomeFragment();

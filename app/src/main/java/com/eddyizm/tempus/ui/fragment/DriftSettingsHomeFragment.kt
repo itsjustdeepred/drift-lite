@@ -54,7 +54,8 @@ import com.eddyizm.tempus.util.Preferences
 /**
  * Drift: Spotify-like settings entry. Two quick tiles at the top, then the categories with icon,
  * title and summary; each category reopens the existing settings screen showing only that section
- * (argument [ARG_CATEGORY] = category title, same string resource as the preference category).
+ * (argument [ARG_CATEGORY] = string resource of the title, the same as the preference category; not the
+ * text, which no longer matches after a language change).
  */
 class DriftSettingsHomeFragment : Fragment() {
 
@@ -70,7 +71,7 @@ class DriftSettingsHomeFragment : Fragment() {
 
     private fun open(titleRes: Int) {
         val nav = NavHostFragment.findNavController(requireParentFragment())
-        nav.navigate(R.id.settingsFragment, Bundle().apply { putString(ARG_CATEGORY, getString(titleRes)) })
+        nav.navigate(R.id.settingsFragment, Bundle().apply { putInt(ARG_CATEGORY, titleRes) })
     }
 }
 
