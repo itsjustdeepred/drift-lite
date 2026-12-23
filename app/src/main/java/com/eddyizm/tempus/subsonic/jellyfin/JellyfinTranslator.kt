@@ -425,9 +425,13 @@ class JellyfinTranslator(
         return Json.objects(res?.asJsonObject, "Items")
     }
 
+    /** The entries the app sees: its song indexes count these. A Jellyfin playlist can hold videos too. */
+    private fun songEntries(id: String): List<JsonObject> =
+        playlistEntries(id).filter { Json.str(it, "Type") == "Audio" }
+
     private fun playlistWithEntries(id: String): JsonObject {
         val p = item(id, "ChildCount,DateCreated,Overview")
-        val entries = playlistEntries(id).filter { Json.str(it, "Type") == "Audio" }
+        val entries = songEntries(id)
         return playlist(p).apply {
             addProperty("songCount", entries.size)
             addProperty("duration", entries.sumOf { seconds(it) ?: 0 })
@@ -467,7 +471,7 @@ class JellyfinTranslator(
         q.str("name")?.let { renamePlaylist(id, it) }
         val toRemove = q.all("songIndexToRemove").mapNotNull { it.toIntOrNull() }.toSet()
         if (toRemove.isNotEmpty()) {
-            val entries = playlistEntries(id)
+            val entries = songEntries(id)
             val ids = entries.withIndex().filter { it.index in toRemove }
                 .mapNotNull { Json.str(it.value, "PlaylistItemId") ?: Json.str(it.value, "Id") }
             removeEntries(id, ids)

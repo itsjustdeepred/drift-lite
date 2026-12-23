@@ -121,4 +121,21 @@ class JellyfinEmulationTest {
         JellyfinAuthenticator.check("http://jf.local:8096/", ServerType.JELLYFIN, "drift", "pass", client)
         assertEquals(mapOf(JellyfinClientInfo.deviceId to inUse.token), tokens)
     }
+
+    @Test
+    fun songIndexToRemoveSkipsTheVideosOfAPlaylist() {
+        val entries = """{"Items":[
+            {"Id":"v1","PlaylistItemId":"e0","Type":"MusicVideo"},
+            {"Id":"s1","PlaylistItemId":"e1","Type":"Audio"},
+            {"Id":"s2","PlaylistItemId":"e2","Type":"Audio"}]}"""
+        val removed = mutableListOf<String?>()
+        val translator = JellyfinTranslator("http://jf.local:8096".toHttpUrl(), cred, "drift") { request ->
+            if (request.method == "DELETE") removed.add(request.url.queryParameter("entryIds"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body((if (request.method == "GET") entries else "").toResponseBody()).build()
+        }
+        // the app shows s1 and s2: index 1 is s2
+        translator.handle("updatePlaylist", "http://jf.local:8096/rest/updatePlaylist?playlistId=p1&songIndexToRemove=1".toHttpUrl())
+        assertEquals(listOf<String?>("e2"), removed)
+    }
 }
