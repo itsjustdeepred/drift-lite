@@ -13,6 +13,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.eddyizm.tempus.helper.SpeakerRelay
 import com.eddyizm.tempus.util.Constants
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -225,6 +226,24 @@ class UpnpPlayerQueueTest {
 
         assertEquals(3, onMainGet { player.mediaItemCount })
         assertEquals("track-22", onMainGet { player.getMediaItemAt(1).mediaId })
+    }
+
+    /** Moving from one speaker to another: the old player is released after the new one has its addresses. */
+    @Test
+    fun releasingTheOldPlayerKeepsThePhonesServerOpenForTheNewOne() {
+        fun answers(url: String) = runCatching {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(java.net.URL(url).host, java.net.URL(url).port), 2000) }
+        }.isSuccess
+        val next = onMainGet { UpnpPlayer(controlPoint(), device, Looper.getMainLooper()) }
+        val url = SpeakerRelay.urlFor("123")
+        assertNotNull("no LAN address, so this proves nothing", url)
+        assertTrue(answers(url!!))
+
+        onMain { player.release() }
+        assertTrue("the address given to the new speaker is dead", answers(url))
+
+        onMain { next.release(); player = UpnpPlayer(controlPoint(), device, Looper.getMainLooper()) }
+        assertFalse("the server stays open with no speaker left", answers(url))
     }
 
     @Test

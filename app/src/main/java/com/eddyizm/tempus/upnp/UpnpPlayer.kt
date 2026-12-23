@@ -165,6 +165,7 @@ class UpnpPlayer(
     }
 
     init {
+        openPlayers.incrementAndGet()
         device.eventUrls[UpnpDevice.RENDERING_CONTROL]?.let { url ->
             volumeWorker.execute { if (!subscribe(url)) renewAfter(RESUBSCRIBE_MS, url) }
         }
@@ -592,8 +593,9 @@ class UpnpPlayer(
     }
 
     override fun handleRelease(): ListenableFuture<*> {
-        // Drift Lite relays phone streams to the speaker over a local socket: close it with the session
-        runCatching { com.eddyizm.tempus.flavor.FlavorHooks.stopSpeakerServer() }
+        // Drift Lite relays phone streams to the speaker over a local socket: close it with the session. Not when
+        // moving to another speaker: its player is already open, with addresses on that socket in its queue.
+        if (openPlayers.decrementAndGet() == 0) runCatching { com.eddyizm.tempus.flavor.FlavorHooks.stopSpeakerServer() }
         released = true
         stopPolling()
         updateWakeLock()
@@ -1133,6 +1135,9 @@ class UpnpPlayer(
 
     companion object {
         private const val TAG = "UpnpPlayer"
+
+        /** Players not released yet: two for a moment, when playback moves from one renderer to another. */
+        private val openPlayers = AtomicInteger()
 
         private val POLL_INTERVAL_MS = TimeUnit.SECONDS.toMillis(2)
 
