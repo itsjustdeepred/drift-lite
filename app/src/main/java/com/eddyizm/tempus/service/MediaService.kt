@@ -60,6 +60,8 @@ class MediaService : BaseMediaService(), SessionAvailabilityListener {
     }
 
     override fun onCastSessionUnavailable() {
+        // Picking a Sonos or DLNA speaker ends the cast too, and by then playback is already on that speaker.
+        if (mediaLibrarySession.player !== castPlayer) return
         setPlayer(castPlayer, exoplayer)
     }
 }
