@@ -202,12 +202,6 @@
         <item>Albüm</item>
         <item>Otomatik</item>
     </string-array>
-    <string-array name="replay_gain_values">
-        <item>kapalı</item>
-        <item>parça</item>
-        <item>albüm</item>
-        <item>otomatik</item>
-    </string-array>
 
     <string-array name="transcoded_download_option_list_titles">
         <item>Format dönüştürme yapma</item>

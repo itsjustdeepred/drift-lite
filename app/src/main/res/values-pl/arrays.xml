@@ -202,12 +202,6 @@
         <item>Album</item>
         <item>Auto</item>
     </string-array>
-    <string-array name="replay_gain_values">
-        <item>wyłączony</item>
-        <item>utwór</item>
-        <item>album</item>
-        <item>auto</item>
-    </string-array>
 
     <string-array name="transcoded_download_option_list_titles">
         <item>Nie transkoduj</item>
