@@ -19,6 +19,7 @@ import com.eddyizm.tempus.R
 import com.eddyizm.tempus.databinding.FragmentLoginServerBinding
 import com.eddyizm.tempus.interfaces.SystemCallback
 import com.eddyizm.tempus.model.Server
+import com.eddyizm.tempus.model.ServerContext
 import com.eddyizm.tempus.repository.PlaylistRepository
 import com.eddyizm.tempus.repository.SystemRepository
 import com.eddyizm.tempus.subsonic.jellyfin.JellyfinAuthenticator
@@ -27,6 +28,7 @@ import com.eddyizm.tempus.subsonic.jellyfin.ServerType
 import com.eddyizm.tempus.subsonic.utils.CacheUtil
 import com.eddyizm.tempus.ui.activity.MainActivity
 import com.eddyizm.tempus.util.CustomHeaders
+import com.eddyizm.tempus.util.ServerHeaders
 import com.eddyizm.tempus.viewmodel.ServerViewModel
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -495,7 +497,7 @@ class LoginServerFragment : Fragment() {
         Thread {
             val result = runCatching {
                 JellyfinAuthenticator.authenticate(server.address, server.serverType, server.username,
-                    server.password, buildAuthClient())
+                    server.password, buildAuthClient(server))
             }
             activity?.runOnUiThread {
                 _binding?.createOrUpdateButton?.isEnabled = true
@@ -516,10 +518,13 @@ class LoginServerFragment : Fragment() {
         }.start()
     }
 
-    private fun buildAuthClient(): OkHttpClient {
+    private fun buildAuthClient(server: Server): OkHttpClient {
+        // the headers in the form: the server is not the one in use yet
+        val context = ServerContext(listOf(server.address, server.localAddress), server.customHeaders)
         val builder = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .addNetworkInterceptor(ServerHeaders.Interceptor { url -> ServerHeaders.getHeadersForUrl(url, context) })
         com.eddyizm.tempus.util.ClientCertManager.sslSocketFactory?.let {
             builder.sslSocketFactory(it, com.eddyizm.tempus.util.ClientCertManager.trustManager)
         }
@@ -630,7 +635,7 @@ class LoginServerFragment : Fragment() {
             Toast.makeText(context, getString(R.string.la_server_toast_connection_testing), Toast.LENGTH_SHORT).show()
             Thread {
                 val result = runCatching {
-                    JellyfinAuthenticator.check(server.address, server.serverType, server.username, server.password, buildAuthClient())
+                    JellyfinAuthenticator.check(server.address, server.serverType, server.username, server.password, buildAuthClient(server))
                 }
                 activity?.runOnUiThread {
                     result.onSuccess { showTestResult(R.string.la_server_toast_connection_success, null, Toast.LENGTH_SHORT) }
