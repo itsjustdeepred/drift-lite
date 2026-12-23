@@ -30,6 +30,7 @@ object JellyfinAuthenticator {
         username: String,
         password: String,
         client: OkHttpClient = defaultClient(),
+        deviceId: String = JellyfinClientInfo.deviceId,
     ): JellyfinCredential {
         val base = serverUrl.trim().trimEnd('/').toHttpUrlOrNull()
             ?: throw AuthException("Invalid server address", R.string.drift_jf_auth_bad_address)
@@ -42,7 +43,7 @@ object JellyfinAuthenticator {
         val request = Request.Builder()
             .url(url)
             .post(body.toString().toRequestBody("application/json".toMediaType()))
-            .apply { JellyfinClientInfo.authHeaders(kind, null).forEach { (k, v) -> header(k, v) } }
+            .apply { JellyfinClientInfo.authHeaders(kind, null, deviceId).forEach { (k, v) -> header(k, v) } }
             .build()
 
         client.newCall(request).execute().use { response ->
@@ -64,6 +65,22 @@ object JellyfinAuthenticator {
             }
             return JellyfinCredential(kind, userId, token)
         }
+    }
+
+    /**
+     * Tries the credentials without keeping a session. It signs in as another device, because a sign-in
+     * revokes the token this device already has, and that can be the session in use.
+     */
+    @Throws(IOException::class, AuthException::class)
+    fun check(serverUrl: String, kind: String, username: String, password: String, client: OkHttpClient) {
+        val deviceId = JellyfinClientInfo.deviceId + "-test"
+        val credential = authenticate(serverUrl, kind, username, password, client, deviceId)
+        val request = Request.Builder()
+            .url(serverUrl.trim().trimEnd('/') + "/Sessions/Logout")
+            .post(ByteArray(0).toRequestBody())
+            .apply { JellyfinClientInfo.authHeaders(kind, credential.token, deviceId).forEach { (k, v) -> header(k, v) } }
+            .build()
+        runCatching { client.newCall(request).execute().close() }
     }
 
     private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()

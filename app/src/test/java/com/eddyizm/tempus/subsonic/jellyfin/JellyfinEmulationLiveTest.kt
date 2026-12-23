@@ -420,4 +420,11 @@ class JellyfinEmulationLiveTest {
             assertTrue(it.header("Content-Type")!!.startsWith("image/"))
         }
     }
+
+    @Test
+    fun connectionTestKeepsTheSession() {
+        live()
+        JellyfinAuthenticator.check(BASE, KIND, USER, PASS, client)
+        ok(system.ping(params()))
+    }
 }

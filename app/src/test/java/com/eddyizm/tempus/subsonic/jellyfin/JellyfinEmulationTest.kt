@@ -3,6 +3,10 @@ package com.eddyizm.tempus.subsonic.jellyfin
 import com.eddyizm.tempus.subsonic.Subsonic
 import com.eddyizm.tempus.subsonic.SubsonicPreferences
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -87,5 +91,34 @@ class JellyfinEmulationTest {
         assertEquals("2026-11-27T09:27:13.500Z", JellyfinTranslator.date("2026-11-27T09:27:13.5"))
         assertNull(JellyfinTranslator.date("0001-01-01T00:00:00.0000000Z"))
         assertNull(JellyfinTranslator.date(null))
+    }
+
+    @Test
+    fun checkLeavesTheSessionInUseAlone() {
+        // Like Jellyfin: one token per device, a new sign-in replaces it
+        val tokens = mutableMapOf<String, String>()
+        var count = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val header = chain.request().header("Authorization")!!
+            val device = Regex("DeviceId=\"([^\"]+)\"").find(header)!!.groupValues[1]
+            val body = when (chain.request().url.encodedPath) {
+                "/Users/AuthenticateByName" -> {
+                    tokens[device] = "token${++count}"
+                    "{\"AccessToken\":\"token$count\",\"User\":{\"Id\":\"user1\"}}"
+                }
+                "/Sessions/Logout" -> {
+                    assertTrue(header.contains("Token=\"${tokens[device]}\""))
+                    tokens.remove(device)
+                    ""
+                }
+                else -> error("unexpected ${chain.request().url}")
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build()
+
+        val inUse = JellyfinAuthenticator.authenticate("http://jf.local:8096", ServerType.JELLYFIN, "drift", "pass", client)
+        JellyfinAuthenticator.check("http://jf.local:8096/", ServerType.JELLYFIN, "drift", "pass", client)
+        assertEquals(mapOf(JellyfinClientInfo.deviceId to inUse.token), tokens)
     }
 }

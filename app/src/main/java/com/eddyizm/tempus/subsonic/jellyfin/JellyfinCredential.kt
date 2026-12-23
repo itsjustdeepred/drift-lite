@@ -60,22 +60,23 @@ object JellyfinClientInfo {
     @Volatile
     var version: String = "1.0"
 
-    private fun mediaBrowser(token: String?): String {
+    private fun mediaBrowser(token: String?, deviceId: String): String {
         val base = "MediaBrowser Client=\"$CLIENT\", Device=\"$DEVICE\", DeviceId=\"$deviceId\", Version=\"$version\""
         return if (token.isNullOrEmpty()) base else "$base, Token=\"$token\""
     }
 
     /** Authentication headers for [kind]; [token] null before login. */
     @JvmStatic
-    fun authHeaders(kind: String, token: String?): Map<String, String> =
+    @JvmOverloads
+    fun authHeaders(kind: String, token: String?, deviceId: String = this.deviceId): Map<String, String> =
         if (kind == ServerType.EMBY) {
             // Drift: Emby wants the X-Emby-* header; Jellyfin 12 no longer accepts it
             buildMap {
-                put("X-Emby-Authorization", mediaBrowser(token))
+                put("X-Emby-Authorization", mediaBrowser(token, deviceId))
                 if (!token.isNullOrEmpty()) put("X-Emby-Token", token)
             }
         } else {
-            mapOf("Authorization" to mediaBrowser(token))
+            mapOf("Authorization" to mediaBrowser(token, deviceId))
         }
 
     @JvmStatic

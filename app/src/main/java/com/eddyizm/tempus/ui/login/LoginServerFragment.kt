@@ -600,7 +600,7 @@ class LoginServerFragment : Fragment() {
             Toast.makeText(context, getString(R.string.la_server_toast_connection_testing), Toast.LENGTH_SHORT).show()
             Thread {
                 val result = runCatching {
-                    JellyfinAuthenticator.authenticate(server.address, server.serverType, server.username, server.password, buildAuthClient())
+                    JellyfinAuthenticator.check(server.address, server.serverType, server.username, server.password, buildAuthClient())
                 }
                 activity?.runOnUiThread {
                     result.onSuccess { showTestResult(R.string.la_server_toast_connection_success, null, Toast.LENGTH_SHORT) }
