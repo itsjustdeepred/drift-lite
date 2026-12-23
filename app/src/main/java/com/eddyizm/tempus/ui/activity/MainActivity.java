@@ -611,6 +611,9 @@ public class MainActivity extends BaseActivity {
         recreateDestinations = null;
         recreateArgs = null;
         if (ids == null || navController == null) return;
+        // the restored back stack already has the screens, unless the saved state was dropped (then this is home)
+        androidx.navigation.NavDestination current = navController.getCurrentDestination();
+        if (current == null || current.getId() != R.id.homeFragment) return;
         for (int i = 0; i < ids.length; i++) {
             try { navController.navigate(ids[i], args[i]); } catch (RuntimeException e) { break; }
         }
