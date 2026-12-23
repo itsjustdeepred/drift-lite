@@ -225,7 +225,12 @@ class LoginServerFragment : Fragment() {
         binding.serverUserField.setText("")
         binding.serverPasswordField.setText("")
         binding.serverPublicUrlField.setText("")
+        binding.serverPlaintextPassowrd.isChecked = false
+        binding.serverLocalUrlSwitch.isChecked = false
+        binding.serverLocalUrlFieldContainer.visibility = View.GONE
         binding.serverLocalUrlField.setText("")
+        binding.serverCertSwitch.isChecked = false
+        binding.serverCertFieldContainer.visibility = View.GONE
         binding.serverCertField.setText("")
         binding.serverHeadersSwitch.isChecked = false
         binding.serverHeadersFieldContainer.visibility = View.GONE
@@ -250,6 +255,8 @@ class LoginServerFragment : Fragment() {
             binding.serverLocalUrlFieldContainer.visibility = View.VISIBLE
             binding.serverLocalUrlField.setText(localAddress)
         } else {
+            binding.serverLocalUrlSwitch.isChecked = false
+            binding.serverLocalUrlFieldContainer.visibility = View.GONE
             binding.serverLocalUrlField.setText("") // migrate old null to string
         }
 
@@ -260,6 +267,8 @@ class LoginServerFragment : Fragment() {
             binding.serverCertFieldContainer.visibility = View.VISIBLE
             binding.serverCertField.setText(clientCert)
         } else {
+            binding.serverCertSwitch.isChecked = false
+            binding.serverCertFieldContainer.visibility = View.GONE
             binding.serverCertField.setText("") // migrate old null to string
         }
 
