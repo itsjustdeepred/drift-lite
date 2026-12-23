@@ -176,7 +176,8 @@ public class MusicUtil {
             uri.append("&maxBitRate=").append(getBitratePreferenceForDownload());
         if (!Preferences.isServerPrioritizedInTranscodedDownload())
             uri.append("&format=").append(getTranscodingFormatPreferenceForDownload());
-        uri.append("&estimateContentLength=true");
+        // No estimateContentLength, unlike streaming: the estimate is not the real length, so the download
+        // would end with an error, or lose its last second when the estimate is short.
 
         uri.append("&id=").append(id);
 
