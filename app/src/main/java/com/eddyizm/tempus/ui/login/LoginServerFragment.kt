@@ -2,6 +2,7 @@ package com.eddyizm.tempus.ui.login
 
 import android.content.Intent
 import android.os.Bundle
+import android.security.KeyChain
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -376,6 +377,12 @@ class LoginServerFragment : Fragment() {
     }
 
     fun initClientCertSwitch() {
+        // Drift: Android lets the app use a certificate only after it is picked in the system window: typing its name is not enough
+        binding.serverCertField.setOnClickListener {
+            KeyChain.choosePrivateKeyAlias(requireActivity(), { alias ->
+                if (alias != null) activity?.runOnUiThread { _binding?.serverCertField?.setText(alias) }
+            }, null, null, null, null)
+        }
         binding.serverCertSwitch.setOnClickListener {
             if (binding.serverCertSwitch.isChecked) {
                 binding.serverCertFieldContainer.visibility = View.VISIBLE
