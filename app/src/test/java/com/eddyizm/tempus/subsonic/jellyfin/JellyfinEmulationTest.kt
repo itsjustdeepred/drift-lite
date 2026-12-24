@@ -16,7 +16,7 @@ import org.junit.Test
 /** Drift: parts of the Jellyfin emulation that do not need a server. */
 class JellyfinEmulationTest {
 
-    private val cred = JellyfinCredential(ServerType.JELLYFIN, "ec60c219351d4144af493e67056e0fc4", "e2c16c39b9c54f7582dd55e68a3e771a")
+    private val cred = JellyfinCredential(ServerType.JELLYFIN, "0123456789abcdef0123456789abcdef", "00000000000000000000000000000000")
 
     @Test
     fun credentialRoundTrip() {
