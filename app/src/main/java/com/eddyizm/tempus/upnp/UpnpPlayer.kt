@@ -108,6 +108,8 @@ class UpnpPlayer(
     // A renderer reports stopped both before it starts and after it finishes.
     @Volatile private var rendererStarted = false
     @Volatile private var pollsBeforeStart = 0
+    /** Polls in a row that found the renderer still loading a track it has not started. */
+    @Volatile private var pollsLoading = 0
 
     /**
      * The URL last handed to the renderer with SetAVTransportURI, and when.
@@ -175,7 +177,7 @@ class UpnpPlayer(
         /** What the renderer is handed: [askedUrl], or its mp3 version (see [checkedUrl]). */
         @Volatile var url: String? = askedUrl
         val tracks: Tracks = audioTracks(uid, mimeTypeFor(item, url))
-        /** Set once the url has been checked against what the renderer can decode. */
+        /** Set once the url has been checked against what the renderer can decode, or been given up for its mp3. */
         @Volatile var checked = false
 
         /** The same song with other metadata (a heart, a rating): it keeps the mp3 version the renderer may be playing. */
@@ -193,12 +195,17 @@ class UpnpPlayer(
     // Sonos takes the hand-over of a file it cannot decode and then stays silent, so the format is checked first.
     // The queue rarely carries the sample rate, so the server is asked, off the main thread, before a hand-over.
     private fun checkedUrl(entry: Entry): String? {
-        if (entry.checked || maxSampleRate == 0 || Looper.myLooper() == Looper.getMainLooper()) return entry.url
+        val known = entry.item.mediaId in needMp3
+        if (entry.checked || maxSampleRate == 0 && !known || Looper.myLooper() == Looper.getMainLooper()) return entry.url
         entry.checked = true
         val url = entry.url ?: return null
         if (entry.item.mediaMetadata.extras?.getString("type") != Constants.MEDIA_TYPE_MUSIC) return url
         // Drift Lite: YouTube songs are relayed as AAC, nothing to ask a server
         if (com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(entry.item.mediaId)) return url
+        if (known) {
+            mp3Instead(url)?.let { entry.url = it }
+            return entry.url
+        }
         val extras = entry.item.mediaMetadata.extras
         var suffix = MusicUtil.sourceSuffix(extras)
         var rate = extras?.getInt("samplingRate", 0) ?: 0
@@ -215,6 +222,24 @@ class UpnpPlayer(
             entry.url = mp3Fallback(url)
         }
         return entry.url
+    }
+
+    /**
+     * Hands over the server's mp3 of a track the renderer opened and never started, and returns whether it did.
+     *
+     * Some files are valid and still leave a Sonos loading forever, with no error to read. The mp3 is a new file,
+     * so whatever the renderer tripped on is gone. The song goes straight to mp3 for as long as the app runs.
+     */
+    private fun retryAsMp3(entry: Entry, why: String): Boolean {
+        if (entry.item.mediaMetadata.extras?.getString("type") != Constants.MEDIA_TYPE_MUSIC) return false
+        if (com.eddyizm.tempus.flavor.FlavorHooks.isPhoneTrack(entry.item.mediaId)) return false
+        val mp3 = entry.url?.let { mp3Instead(it) } ?: return false
+        Log.w(TAG, "${entry.item.mediaId} $why on ${device.friendlyName}: sending mp3")
+        needMp3.add(entry.item.mediaId)
+        entry.checked = true
+        entry.url = mp3
+        loadCurrent(seekToMs = pendingSeekMs ?: positionMs)
+        return true
     }
 
     private var nextUid = 0L
@@ -417,6 +442,7 @@ class UpnpPlayer(
                         playbackState = if (rendererStarted) Player.STATE_READY else Player.STATE_BUFFERING
                         rendererStarted = false
                         pollsBeforeStart = 0
+                        pollsLoading = 0
                         pendingSeekMs?.let {
                             pendingSeekMs = null
                             seekOnceStarted(it)
@@ -670,6 +696,7 @@ class UpnpPlayer(
         nextTrackSentFor = null
         rendererStarted = false
         pollsBeforeStart = 0
+        pollsLoading = 0
         playedHighWaterMs = 0
         playbackState = Player.STATE_BUFFERING
         invalidateLater()
@@ -840,6 +867,7 @@ class UpnpPlayer(
             durationUs = C.TIME_UNSET
             rendererStarted = false
             pollsBeforeStart = 0
+            pollsLoading = 0
             stoppedAtEndPolls = 0
             playedHighWaterMs = 0
             positionMs = 0
@@ -897,6 +925,7 @@ class UpnpPlayer(
                     // Time spent buffering is not playback, and lands in the position otherwise.
                     if (playbackState != Player.STATE_READY) positionIsCurrentNow()
                     stoppedAtEndPolls = 0
+                    pollsLoading = 0
                     rendererStarted = true
                     playbackState = Player.STATE_READY
                     followOutsidePlayPause(transport["CurrentTransportState"] == "PLAYING")
@@ -905,6 +934,9 @@ class UpnpPlayer(
                     // getState freezes the bar on positionMs next, so make it current first.
                     if (playbackState == Player.STATE_READY && playWhenReady) positionMs = positionNow()
                     playbackState = Player.STATE_BUFFERING
+                    if (playWhenReady && !rendererStarted && ++pollsLoading >= MAX_POLLS_LOADING) {
+                        currentEntry()?.let { if (retryAsMp3(it, "never started")) return }
+                    }
                 }
                 in STOPPED_STATES -> onRemoteStopped(playedMs, lengthMs, endMs, barMs)
             }
@@ -998,7 +1030,9 @@ class UpnpPlayer(
         if (entry != null && !rendererStarted) {
             // Stopped before it starts, so the URL is still open.
             pollsBeforeStart += 1
-            if (pollsBeforeStart > MAX_POLLS_BEFORE_START) fail(cannotUseTheStream(entry, null))
+            if (pollsBeforeStart > MAX_POLLS_BEFORE_START && !retryAsMp3(entry, "stopped before starting")) {
+                fail(cannotUseTheStream(entry, null))
+            }
             return
         }
         rendererUrl = null
@@ -1032,6 +1066,7 @@ class UpnpPlayer(
             durationUs = C.TIME_UNSET
             rendererStarted = false
             pollsBeforeStart = 0
+            pollsLoading = 0
             playedHighWaterMs = 0
             loadCurrent(seekToMs = 0)
         } else {
@@ -1164,6 +1199,12 @@ class UpnpPlayer(
         private const val WAKE_LOCK_TAG = "tempus:UpnpPlayer"
 
         private const val MAX_POLLS_BEFORE_START = 5
+
+        // About 8 s, where a track that plays takes 2 to start.
+        private const val MAX_POLLS_LOADING = 4
+
+        /** Songs a renderer could not start from their own file, kept from one player to the next. */
+        private val needMp3: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
         // Stopped polls waited out at a track end when the renderer holds the next one.
         private const val MAX_POLLS_AWAITING_HANDOVER = 3
@@ -1303,6 +1344,10 @@ class UpnpPlayer(
         internal fun mp3Fallback(url: String): String =
             url.replace(Regex("&maxBitRate=\\d+"), "").replace(Regex("&format=\\w+"), "")
                 .replace("&id=", "&maxBitRate=320&format=mp3&id=")
+
+        /** The mp3 to try when a renderer cannot start [url], null when the server converts it already or cannot. */
+        internal fun mp3Instead(url: String): String? =
+            if (convertedTo(url) == null && "&id=" in url) mp3Fallback(url) else null
 
         /**
          * A renderer reports whole seconds, so [reading] means anywhere up to a second later. The bar

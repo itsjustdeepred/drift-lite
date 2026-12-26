@@ -102,4 +102,12 @@ class UpnpPlayerTest {
         assertEquals(mp3, UpnpPlayer.mp3Fallback(raw))
         assertEquals(mp3, UpnpPlayer.mp3Fallback(raw.replace("maxBitRate=0&format=raw", "maxBitRate=128&format=opus")))
     }
+
+    @Test
+    fun aTrackThatNeverStartsIsTriedAsMp3OnlyOnce() {
+        val mp3 = UpnpPlayer.mp3Instead(raw)
+        assertEquals(UpnpPlayer.mp3Fallback(raw), mp3)
+        assertNull("the mp3 has no further fallback", UpnpPlayer.mp3Instead(mp3!!))
+        assertNull("not a stream of the server", UpnpPlayer.mp3Instead("http://radio.example/live"))
+    }
 }
