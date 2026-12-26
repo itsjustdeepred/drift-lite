@@ -208,7 +208,9 @@ class UpnpPlayer(
         }
         val extras = entry.item.mediaMetadata.extras
         var suffix = MusicUtil.sourceSuffix(extras)
-        var rate = extras?.getInt("samplingRate", 0) ?: 0
+        // a copy converted for the phone says nothing about the original's rate
+        val converted = suffix != null && !suffix.equals(extras?.getString("suffix"), ignoreCase = true)
+        var rate = if (converted) 0 else extras?.getInt("samplingRate", 0) ?: 0
         if (!needsMp3(url, suffix, rate, maxSampleRate) && (rate <= 0 || suffix.isNullOrEmpty())) try {
             val song = App.getSubsonicClientInstance(false).browsingClient.getSong(entry.item.mediaId).execute()
                 .body()?.subsonicResponse?.song
@@ -227,8 +229,7 @@ class UpnpPlayer(
     /**
      * Hands over the server's mp3 of a track the renderer opened and never started, and returns whether it did.
      *
-     * Some files are valid and still leave a Sonos loading forever, with no error to read. The mp3 is a new file,
-     * so whatever the renderer tripped on is gone. The song goes straight to mp3 for as long as the app runs.
+     * A Sonos that cannot read what it is sent keeps loading, or stops, with no error. The song goes straight to mp3 for as long as the app runs.
      */
     private fun retryAsMp3(entry: Entry, why: String): Boolean {
         if (entry.item.mediaMetadata.extras?.getString("type") != Constants.MEDIA_TYPE_MUSIC) return false
@@ -1260,9 +1261,19 @@ class UpnpPlayer(
             val extras = item.mediaMetadata.extras
             val asked = url?.toUri()?.getQueryParameter("format")?.lowercase()?.takeIf { it.isNotEmpty() && it != "raw" }
             if (asked != null) return MIME_BY_SUFFIX[asked] ?: "audio/$asked"
-            extras?.getString("contentType")?.takeIf { it.startsWith("audio/") }?.let { return it }
-            val suffix = MusicUtil.sourceSuffix(extras)?.lowercase()?.takeIf { it.isNotEmpty() } ?: return "*"
-            return MIME_BY_SUFFIX[suffix] ?: "audio/$suffix"
+            return serverMime(extras?.getString("contentType"), extras?.getString("suffix"), MusicUtil.sourceSuffix(extras))
+        }
+
+        /**
+         * The media type of the file on the server. A song downloaded to the phone as mp3 has that copy's
+         * [contentType] and [suffix], while the renderer gets the original: a Sonos told mp3 and sent FLAC never
+         * starts. [source] is the original's suffix.
+         */
+        internal fun serverMime(contentType: String?, suffix: String?, source: String?): String {
+            val original = source?.lowercase()?.takeIf { it.isNotEmpty() }
+            val converted = original != null && !suffix.isNullOrEmpty() && !original.equals(suffix, ignoreCase = true)
+            if (!converted) contentType?.takeIf { it.startsWith("audio/") }?.let { return it }
+            return if (original == null) "*" else MIME_BY_SUFFIX[original] ?: "audio/$original"
         }
 
         /** On every format this player publishes, so the player screen knows a renderer plays. */

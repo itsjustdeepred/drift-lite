@@ -110,4 +110,13 @@ class UpnpPlayerTest {
         assertNull("the mp3 has no further fallback", UpnpPlayer.mp3Instead(mp3!!))
         assertNull("not a stream of the server", UpnpPlayer.mp3Instead("http://radio.example/live"))
     }
+
+    @Test
+    fun aSongDownloadedAsMp3IsStillAnnouncedAsTheServersFile() {
+        assertEquals("audio/flac", UpnpPlayer.serverMime("audio/mpeg", "mp3", "flac"))
+        assertEquals("audio/flac", UpnpPlayer.serverMime("audio/flac", "flac", "FLAC"))
+        assertEquals("the server's own type is kept", "audio/x-aiff", UpnpPlayer.serverMime("audio/x-aiff", "aiff", "aiff"))
+        assertEquals("audio/mpeg", UpnpPlayer.serverMime(null, null, "mp3"))
+        assertEquals("*", UpnpPlayer.serverMime(null, null, null))
+    }
 }
