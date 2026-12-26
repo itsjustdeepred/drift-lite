@@ -88,4 +88,7 @@
     <string name="drift_accent_gold">Dourado</string>
     <string name="drift_accent_lime">Lima</string>
     <string name="drift_accent_custom_name">Personalizada</string>
+    <string name="drift_dl_cancelled">Interrompido</string>
+    <string name="drift_dl_stop">Parar download</string>
+    <string name="drift_dl_stop_failed">Não foi possível parar o download</string>
 </resources>

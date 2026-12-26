@@ -88,4 +88,7 @@
     <string name="drift_accent_gold">Gold</string>
     <string name="drift_accent_lime">Limette</string>
     <string name="drift_accent_custom_name">Eigene</string>
+    <string name="drift_dl_cancelled">Gestoppt</string>
+    <string name="drift_dl_stop">Download stoppen</string>
+    <string name="drift_dl_stop_failed">Download konnte nicht gestoppt werden</string>
 </resources>

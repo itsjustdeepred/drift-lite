@@ -315,9 +315,6 @@
     <string name="player_transcoding_requested">istənilib</string>
     <string name="playlist_catalogue_title">Pleylist kataloqu</string>
     <string name="playlist_catalogue_title_expanded">Pleylistlərə baxış</string>
-    <string name="playlist_chooser_dialog_empty">Pleylist yaradılmayıb</string>
-    <string name="playlist_chooser_dialog_cancel_button">Ləğv et</string>
-    <string name="playlist_chooser_dialog_create_button">Yarat</string>
     <string name="playlist_chooser_dialog_title">Pleylistə əlavə</string>
     <string name="playlist_chooser_dialog_toast_add_success">Mahnılar pleylistə əlavə edildi</string>
     <string name="playlist_chooser_dialog_toast_add_failure">Mahnıları pleylistə əlavə etmək alınmadı</string>
@@ -327,7 +324,6 @@
     <string name="playlist_chooser_dialog_visibility_public">Açıq</string>
     <string name="playlist_chooser_dialog_visibility_private">Şəxsi</string>
     <string name="playlist_chooser_dialog_visibility_switch_label">Pleylisti hamıya açıq et</string>
-    <string name="playlist_chooser_dialog_visibility_summary_v2">Bu seçimi aktivləşdirmək pleylisti hamıya açıq edir. Dəyişmədən saxlamaq pleylistin görünməsinə təsir etmir.</string>
     <string name="playlist_counted_tracks">%1$d mahnı •  %2$s</string>
     <string name="playlist_duration">Müddət  •  %1$s</string>
     <string name="playlist_editor_dialog_action_delete_toast">Silmək üçün basıb saxlayın</string>

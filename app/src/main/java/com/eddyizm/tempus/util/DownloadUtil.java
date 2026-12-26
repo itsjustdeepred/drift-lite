@@ -215,6 +215,22 @@ public final class DownloadUtil {
         return downloadCache;
     }
 
+    /** Writes a file straight into the downloads, under its address, without going through the download service. */
+    public static synchronized CacheDataSource.Factory getDownloadCacheWriterFactory(Context context) {
+        return new CacheDataSource.Factory()
+                .setCache(getDownloadCache(context))
+                .setUpstreamDataSourceFactory(getHttpDataSourceFactory());
+    }
+
+    /** Bytes saved for an address, from the start of the file up to the first gap. */
+    public static long getDownloadCacheBytes(Context context, String uri) {
+        return Math.max(0, getDownloadCache(context).getCachedLength(uri, 0, Long.MAX_VALUE));
+    }
+
+    public static void removeFromDownloadCache(Context context, String uri) {
+        getDownloadCache(context).removeResource(uri);
+    }
+
     private static synchronized SimpleCache getStreamingCache(Context context) {
         if (streamingCache == null) {
             File streamingCacheDirectory = new File(getStreamingCacheDirectory(context), STREAMING_CACHE_CONTENT_DIRECTORY);

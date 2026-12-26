@@ -88,4 +88,7 @@
     <string name="drift_accent_gold">Or</string>
     <string name="drift_accent_lime">Citron vert</string>
     <string name="drift_accent_custom_name">Personnalisé</string>
+    <string name="drift_dl_cancelled">Arrêté</string>
+    <string name="drift_dl_stop">Arrêter le téléchargement</string>
+    <string name="drift_dl_stop_failed">Impossible d’arrêter le téléchargement</string>
 </resources>

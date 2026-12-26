@@ -328,9 +328,6 @@
     <string name="player_transcoding_requested">запрошено</string>
     <string name="playlist_catalogue_title">Плейлисты</string>
     <string name="playlist_catalogue_title_expanded">Обзор плейлистов</string>
-    <string name="playlist_chooser_dialog_empty">Нет плейлистов</string>
-    <string name="playlist_chooser_dialog_cancel_button">Отмена</string>
-    <string name="playlist_chooser_dialog_create_button">Создать</string>
     <string name="playlist_chooser_dialog_title">Добавить в плейлист</string>
     <string name="playlist_chooser_dialog_toast_add_success">Треки добавлены</string>
     <string name="playlist_chooser_dialog_toast_add_failure">Ошибка добавления</string>
@@ -340,7 +337,6 @@
     <string name="playlist_chooser_dialog_visibility_public">Публичный</string>
     <string name="playlist_chooser_dialog_visibility_private">Приватный</string>
     <string name="playlist_chooser_dialog_visibility_switch_label">Сделать публичным</string>
-    <string name="playlist_chooser_dialog_visibility_summary_v2">Вкл: плейлист станет публичным. Выкл: видимость не изменится.</string>
     <string name="playlist_counted_tracks">%1$d треков • %2$s</string>
     <string name="playlist_duration">Длительность • %1$s</string>
     <plurals name="playlist_sync_downloading">

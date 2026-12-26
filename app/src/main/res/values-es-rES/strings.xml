@@ -245,9 +245,6 @@
     <string name="player_transcoding_requested">solicitado</string>
     <string name="playlist_catalogue_title">Catálogo de listas de reproducción</string>
     <string name="playlist_catalogue_title_expanded">Explorar listas de reproducción</string>
-    <string name="playlist_chooser_dialog_empty">No hay listas de reproducción</string>
-    <string name="playlist_chooser_dialog_cancel_button">Cancelar</string>
-    <string name="playlist_chooser_dialog_create_button">Crear</string>
     <string name="playlist_chooser_dialog_title">Añadir a una lista de reproducción</string>
     <string name="playlist_chooser_dialog_toast_add_failure">Error al añadir a la lista</string>
     <string name="playlist_chooser_dialog_toast_remove_failure">Error al eliminar la canción de la lista</string>
@@ -780,7 +777,6 @@
     <string name="la_server_switch_cert">Certificado del cliente (mTLS)</string>
     <string name="la_shortcut_label">Introducción</string>
     <string name="artist_page_title_most_streamed_song_unavailable">No hay canciones principales disponibles\nToca para ocultar</string>
-    <string name="playlist_chooser_dialog_visibility_summary_v2">Al activar esto, la lista de reproducción se hace pública. Si lo dejas como está, no cambia la visibilidad de la lista de reproducción.</string>
     <string name="playlist_editor_dialog_action_save_empty">Una lista de reproducción debe tener al menos una pista</string>
     <string name="menu_keep_synced_button">Mantener sincronizada</string>
     <plurals name="playlist_sync_downloading">

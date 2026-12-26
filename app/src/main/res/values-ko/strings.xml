@@ -172,9 +172,6 @@
     <string name="player_server_priority">서버 우선순위</string>
     <string name="playlist_catalogue_title">플레이리스트 카탈로그</string>
     <string name="playlist_catalogue_title_expanded">플레이리스트 찾아보기</string>
-    <string name="playlist_chooser_dialog_empty">플레이리스트가 없습니다.</string>
-    <string name="playlist_chooser_dialog_cancel_button">취소</string>
-    <string name="playlist_chooser_dialog_create_button">생성</string>
     <string name="playlist_chooser_dialog_title">플레이리스트 추가</string>
     <string name="playlist_chooser_dialog_toast_add_success">재생 목록에 음악 추가</string>
     <string name="playlist_chooser_dialog_toast_add_failure">재생 목록에 음악을 추가하지 못했습니다.</string>
@@ -409,7 +406,6 @@
     <string name="starred_album_sync_dialog_summary">즐겨찾기한 앨범을 다운로드할 시 많은 양의 데이터가 필요할 수 있습니다.</string>
     <string name="starred_album_sync_dialog_title">즐겨찾기 한 앨범 동기화</string>
     <string name="settings_item_rating">평점 표시하기</string>
-    <string name="playlist_chooser_dialog_visibility_summary_v2">이것을 켜면 재생목록이 공개됩니다. 그대로 두면 재생목록의 공개 상태가 변경되지 않습니다.</string>
     <string name="playlist_editor_dialog_action_save_empty">재생목록에는 하나 이상의 트랙이 있어야 합니다</string>
     <string name="menu_keep_synced_button">동기화 유지</string>
     <plurals name="playlist_sync_downloading">

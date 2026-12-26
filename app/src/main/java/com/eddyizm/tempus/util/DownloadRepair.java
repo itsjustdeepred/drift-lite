@@ -238,7 +238,7 @@ public class DownloadRepair {
      * else throws, because an unreadable answer looks exactly like a deleted track from here, and a
      * pass that restores anything at all is recorded as done, taking those songs down with it.
      */
-    private static Child fetchSong(Subsonic subsonic, String id) throws IOException {
+    public static Child fetchSong(Subsonic subsonic, String id) throws IOException {
         Response<ApiResponse> response = subsonic
                 .getBrowsingClient()
                 .getSong(id)

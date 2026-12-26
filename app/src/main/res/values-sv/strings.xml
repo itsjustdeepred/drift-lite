@@ -316,9 +316,6 @@
     <string name="player_transcoding_requested">begärd</string>
     <string name="playlist_catalogue_title">Spellistekatalog</string>
     <string name="playlist_catalogue_title_expanded">Bläddra bland spellistor</string>
-    <string name="playlist_chooser_dialog_empty">Inga spellistor skapade</string>
-    <string name="playlist_chooser_dialog_cancel_button">Avbryt</string>
-    <string name="playlist_chooser_dialog_create_button">Skapa</string>
     <string name="playlist_chooser_dialog_title">Lägg till i en spellista</string>
     <string name="playlist_chooser_dialog_toast_add_success">Låtarna har lagts till i spellistan</string>
     <string name="playlist_chooser_dialog_toast_add_failure">Kunde inte lägga till låtarna i spellistan</string>
@@ -328,7 +325,6 @@
     <string name="playlist_chooser_dialog_visibility_public">Offentlig</string>
     <string name="playlist_chooser_dialog_visibility_private">Privat</string>
     <string name="playlist_chooser_dialog_visibility_switch_label">Gör spellistan offentlig</string>
-    <string name="playlist_chooser_dialog_visibility_summary_v2">Aktivera för att göra spellistan offentlig. Om du inte ändrar inställningen behåller spellistan sin synlighet.</string>
     <string name="playlist_counted_tracks">%1$d låtar •  %2$s</string>
     <string name="playlist_duration">Speltid  •  %1$s</string>
     <plurals name="playlist_sync_downloading">

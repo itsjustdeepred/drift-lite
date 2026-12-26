@@ -279,9 +279,6 @@
     <string name="player_transcoding_requested">Solicitado</string>
     <string name="playlist_catalogue_title">Listas de reproducción</string>
     <string name="playlist_catalogue_title_expanded">Listas de reproducción</string>
-    <string name="playlist_chooser_dialog_empty">No tienes listas de reproduccion</string>
-    <string name="playlist_chooser_dialog_cancel_button">Cancelar</string>
-    <string name="playlist_chooser_dialog_create_button">Crear</string>
     <string name="playlist_chooser_dialog_title">Añadir a una lista de reproducción</string>
     <string name="playlist_chooser_dialog_toast_add_success">¡Añadido con éxito!</string>
     <string name="playlist_chooser_dialog_toast_add_failure">No se pudo añadir a la lista de reproducción</string>
@@ -729,7 +726,6 @@
     <string name="playlist_error_not_found_message">No se pudo encontrar la lista en el servidor. Será elminará del caché local</string>
     <string name="playlist_error_not_found_toast">Lista de reproducción eliminada del caché</string>
 
-    <string name="playlist_chooser_dialog_visibility_summary_v2">Al activar esto, la lista de reproducción se hace pública. Si lo dejas como está, no cambia la visibilidad de la lista de reproducción.</string>
     <string name="playlist_editor_dialog_action_save_empty">Una lista de reproducción debe tener al menos una pista</string>
     <string name="search_title_empty_response">Sin resultados.</string>
     <string name="search_description_empty_response">Hemos comprobado la respuesta de su servidor pero estaba vacía.</string>

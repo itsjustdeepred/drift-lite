@@ -342,9 +342,6 @@
     <string name="player_transcoding_requested">要求済み</string>
     <string name="playlist_catalogue_title">プレイリスト一覧</string>
     <string name="playlist_catalogue_title_expanded">プレイリストを見る</string>
-    <string name="playlist_chooser_dialog_empty">プレイリストが作成されていません</string>
-    <string name="playlist_chooser_dialog_cancel_button">キャンセル</string>
-    <string name="playlist_chooser_dialog_create_button">作成</string>
     <string name="playlist_chooser_dialog_title">プレイリストに追加</string>
     <string name="playlist_chooser_dialog_toast_add_success">曲をプレイリストに追加しました</string>
     <string name="playlist_chooser_dialog_toast_add_failure">曲をプレイリストに追加できませんでした</string>
@@ -354,7 +351,6 @@
     <string name="playlist_chooser_dialog_visibility_public">公開</string>
     <string name="playlist_chooser_dialog_visibility_private">非公開</string>
     <string name="playlist_chooser_dialog_visibility_switch_label">プレイリストを公開にする</string>
-    <string name="playlist_chooser_dialog_visibility_summary_v2">これをオンにすると、プレイリストが公開されます。そのままにしておくと、プレイリストの公開範囲は変更されません。</string>
     <string name="playlist_counted_tracks">%1$d トラック • %2$s</string>
     <string name="playlist_duration">再生時間 • %1$s</string>
     <string name="playlist_editor_dialog_action_delete_toast">長押しで削除</string>

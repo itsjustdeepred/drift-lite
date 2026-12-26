@@ -157,6 +157,33 @@ public class DownloaderManager {
         return 1 + requests.size();
     }
 
+    /**
+     * Points a download at a file already saved whole in the download cache. The service finds every byte there and
+     * only records it. Returns false, with nothing changed, when Android refuses to start the service.
+     */
+    public boolean replace(com.eddyizm.tempus.model.Download download) {
+        DownloadRequest request = new DownloadRequest.Builder(download.getId(), android.net.Uri.parse(download.getDownloadUri()))
+                .setData(Util.getUtf8Bytes(download.getId()))
+                .build();
+        requested.add(download.getId());
+        try {
+            DownloadService.sendAddDownload(context, DownloaderService.class, request, true);
+        } catch (IllegalStateException e) {
+            requested.remove(download.getId());
+            Log.w(TAG, "Download service not started for " + download.getId(), e);
+            return false;
+        }
+        insertDatabase(download);
+        return true;
+    }
+
+    /** Removes a download known only by its id. */
+    public void remove(String id) {
+        DownloadService.sendRemoveDownload(context, DownloaderService.class, id, false);
+        deleteDatabase(id);
+        downloads.remove(id);
+    }
+
     public void remove(MediaItem mediaItem, com.eddyizm.tempus.model.Download download) {
         DownloadService.sendRemoveDownload(context, DownloaderService.class, buildDownloadRequest(mediaItem).id, false);
         deleteDatabase(download.getId());
