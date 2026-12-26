@@ -227,6 +227,11 @@ public final class DownloadUtil {
         return Math.max(0, getDownloadCache(context).getCachedLength(uri, 0, Long.MAX_VALUE));
     }
 
+    /** Free bytes where the downloads are kept. */
+    public static long getDownloadFreeSpace(Context context) {
+        return getDownloadDirectory(context).getUsableSpace();
+    }
+
     public static void removeFromDownloadCache(Context context, String uri) {
         getDownloadCache(context).removeResource(uri);
     }
