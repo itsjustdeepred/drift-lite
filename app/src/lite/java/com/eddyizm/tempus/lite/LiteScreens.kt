@@ -129,8 +129,8 @@ abstract class LiteFragment : Fragment() {
 
     fun toast(s: String) { context?.let { Toast.makeText(it, s, Toast.LENGTH_SHORT).show() } }
 
-    /** Queues the tracks (ids "yt:...") and starts from [index]. */
-    fun play(ids: List<String>, index: Int) {
+    /** Queues the tracks (ids "yt:...") and starts from [index]. [playlistId] = the playlist they come from, if any. */
+    fun play(ids: List<String>, index: Int, playlistId: String? = null) {
         val f = browser ?: return
         val songs = ids.mapNotNull { LiteTracks.child(it) }
         if (songs.isEmpty()) return
@@ -138,10 +138,16 @@ abstract class LiteFragment : Fragment() {
         val at = songs.indexOfFirst { it.id == ids.getOrNull(index) }.let { if (it < 0) index.coerceIn(0, songs.lastIndex) else it }
         f.addListener({
             runCatching { f.get() }.getOrNull()?.let { b ->
-                MediaManager.startQueue(f, songs, at)
+                MediaManager.startPlaylist(f, songs, at, playlistId)
                 (activity as? MainActivity)?.setBottomSheetInPeek(true)
             }
         }, androidx.core.content.ContextCompat.getMainExecutor(requireContext()))
+    }
+
+    /** Takes the song out of the playlist, and out of the queue when the queue is that playlist. */
+    fun removeFromPlaylist(playlistId: String, index: Int, id: String) {
+        LitePlaylists.removeAt(playlistId, index)
+        browser?.let { MediaManager.removePlaylistSongs(it, playlistId, listOf(id), null) }
     }
 
     /** Queue: [next] = right after the current track. */
@@ -669,8 +675,8 @@ class LitePlaylistPageFragment : LiteFragment() {
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        RoundAction(R.drawable.ic_shuffle, stringResource(R.string.lite_shuffle), enabled = ids.isNotEmpty()) { play(ids.shuffled(), 0) }
-                        RoundAction(R.drawable.ic_play, stringResource(R.string.lite_play_button), primary = true, enabled = ids.isNotEmpty()) { play(ids, 0) }
+                        RoundAction(R.drawable.ic_shuffle, stringResource(R.string.lite_shuffle), enabled = ids.isNotEmpty()) { play(ids.shuffled(), 0, pid) }
+                        RoundAction(R.drawable.ic_play, stringResource(R.string.lite_play_button), primary = true, enabled = ids.isNotEmpty()) { play(ids, 0, pid) }
                     }
                 }
             }
@@ -690,13 +696,13 @@ class LitePlaylistPageFragment : LiteFragment() {
                 var menu by remember { mutableStateOf(false) }
                 val removeLabel = stringResource(R.string.lite_remove_from_playlist)
                 if (menu) LiteTrackMenu(id, actions, { menu = false; reload() },
-                    extra = if (isLiked) emptyList() else listOf(removeLabel to { LitePlaylists.removeAt(pid, i); reload() }))
+                    extra = if (isLiked) emptyList() else listOf(removeLabel to { removeFromPlaylist(pid, i, id); reload() }))
                 TrackRow(t.title, t.artist, t.cover, t.duration, offline = LiteTracks.isDownloaded(id),
                     onMenu = if (editing) null else ({ menu = true }),
                     trailing = if (!editing) null else ({
-                        GlyphButton("✕", removeLabel, { LitePlaylists.removeAt(pid, i); reload() }, color = LLo, fontSize = 20.sp, padding = PaddingValues(12.dp))
+                        GlyphButton("✕", removeLabel, { removeFromPlaylist(pid, i, id); reload() }, color = LLo, fontSize = 20.sp, padding = PaddingValues(12.dp))
                     }),
-                    modifier = if (isLiked) Modifier else Modifier.reorderable(reorder, id)) { if (!editing) play(ids, i) }
+                    modifier = if (isLiked) Modifier else Modifier.reorderable(reorder, id)) { if (!editing) play(ids, i, pid) }
             }
         }
     }

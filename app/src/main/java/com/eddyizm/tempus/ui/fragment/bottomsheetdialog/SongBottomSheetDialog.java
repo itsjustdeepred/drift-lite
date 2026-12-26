@@ -275,6 +275,13 @@ public class SongBottomSheetDialog extends BottomSheetDialogFragment implements 
                 pageViewModel.removeSong(playlistId, itemPosition, new PlaylistRepository.AddToPlaylistCallback() {
                     @Override
                     public void onSuccess() {
+                        int[] queueIndex = {-1};
+                        MediaManager.removePlaylistSongs(activity.getMediaBrowserListenableFuture(), playlistId, Collections.singletonList(song.getId()), new com.eddyizm.tempus.interfaces.MediaIndexCallback() {
+                            @Override
+                            public void onRecovery(int index) {
+                                queueIndex[0] = index;
+                            }
+                        });
                         if (activity.bind == null) return;
                         // The page refetches on the repository trigger after the undo lands, as
                         // it does after the remove.
@@ -283,6 +290,7 @@ public class SongBottomSheetDialog extends BottomSheetDialogFragment implements 
                                 .setAction(R.string.song_bottom_sheet_undo, a -> pageViewModel.restoreSong(playlistId, song, itemPosition, new PlaylistRepository.PlaylistActionCallback() {
                                     @Override
                                     public void onSuccess() {
+                                        MediaManager.restorePlaylistSong(activity.getMediaBrowserListenableFuture(), playlistId, song, queueIndex[0]);
                                     }
 
                                     @Override

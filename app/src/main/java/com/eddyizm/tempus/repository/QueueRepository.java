@@ -331,6 +331,16 @@ public class QueueRepository {
         dbExecutor.execute(() -> queueDao.delete(position));
     }
 
+    /** Drops a song from the stored queue and closes the gap in the order. */
+    public void deleteSong(String id) {
+        dbExecutor.execute(() -> {
+            List<Queue> media = queueDao.getAllSimple();
+            if (!media.removeIf(item -> id.equals(item.getId()))) return;
+            for (int i = 0; i < media.size(); i++) media.get(i).setTrackOrder(i);
+            queueDao.replaceQueue(media);
+        });
+    }
+
     public void deleteAll() {
         dbExecutor.execute(queueDao::deleteAll);
     }

@@ -253,7 +253,8 @@ public class MediaManager {
                                 // tested this before the mapping began. Do not stomp their pick.
                                 if (browser.getMediaItemCount() > 0) return;
                                 browser.clearMediaItems();
-                                browser.setMediaItems(items);
+                                // the restored queue still comes from the same playlist
+                                browser.setMediaItems(QueueSource.tag(items, QueueSource.playlistId()));
                                 browser.seekTo(index, position);
                                 browser.prepare();
                             });
@@ -273,6 +274,17 @@ public class MediaManager {
 
     @OptIn(markerClass = UnstableApi.class)
     public static void startQueue(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture, List<Child> media, int startIndex, long startPositionMs) {
+        startQueue(mediaBrowserListenableFuture, media, startIndex, startPositionMs, null);
+    }
+
+    /** Starts the songs of a playlist: a song removed from it later also leaves the queue. */
+    @OptIn(markerClass = UnstableApi.class)
+    public static void startPlaylist(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture, List<Child> media, int startIndex, @Nullable String playlistId) {
+        startQueue(mediaBrowserListenableFuture, media, startIndex, 0L, playlistId);
+    }
+
+    @OptIn(markerClass = UnstableApi.class)
+    private static void startQueue(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture, List<Child> media, int startIndex, long startPositionMs, @Nullable String playlistId) {
         if (LanRemoteSession.routeSongs(media, "replace", startIndex, startPositionMs)) return;
         if (mediaBrowserListenableFuture != null) {
 
@@ -286,7 +298,7 @@ public class MediaManager {
                         // directExecutor on the click thread, so a large list froze the UI.
                         // Only the player calls go back to main.
                         backgroundExecutor.execute(() -> {
-                            final List<MediaItem> items = MappingUtil.mapMediaItems(media);
+                            final List<MediaItem> items = QueueSource.tag(MappingUtil.mapMediaItems(media), playlistId);
 
                             new Handler(Looper.getMainLooper()).post(() -> {
                                 if (LanRemoteSession.isActive()) return;
@@ -547,6 +559,53 @@ public class MediaManager {
                 }
             }, MoreExecutors.directExecutor());
         }
+    }
+
+    /**
+     * Songs removed from a playlist leave the queue too, when the queue was started from that
+     * playlist. The song playing now is left to finish. Reports the queue index of the last song
+     * removed, or -1, so an undo can put it back.
+     */
+    public static void removePlaylistSongs(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture, String playlistId, List<String> songIds, @Nullable MediaIndexCallback callback) {
+        if (mediaBrowserListenableFuture == null || songIds.isEmpty() || LanRemoteSession.isActive()) return;
+        if (!playlistId.equals(QueueSource.playlistId())) return;
+        mediaBrowserListenableFuture.addListener(() -> {
+            try {
+                MediaBrowser browser = mediaBrowserListenableFuture.get();
+                List<String> queue = new ArrayList<>();
+                for (int i = 0; i < browser.getMediaItemCount(); i++) queue.add(browser.getMediaItemAt(i).mediaId);
+
+                int last = -1;
+                for (String id : songIds) {
+                    int index = QueueSource.indexToRemove(queue, browser.getCurrentMediaItemIndex(), id);
+                    if (index == -1) continue;
+                    browser.removeMediaItem(index);
+                    queue.remove(index);
+                    // the stored queue holds a song once: it stays while another copy is queued
+                    if (!queue.contains(id)) getQueueRepository().deleteSong(id);
+                    last = index;
+                }
+                if (callback != null) callback.onRecovery(last);
+            } catch (ExecutionException | InterruptedException e) {
+                Log.e(TAG, "removePlaylistSongs", e);
+            }
+        }, MoreExecutors.directExecutor());
+    }
+
+    /** Undo of {@link #removePlaylistSongs}: the song goes back where it was in the queue. */
+    public static void restorePlaylistSong(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture, String playlistId, Child song, int index) {
+        if (mediaBrowserListenableFuture == null || index < 0 || LanRemoteSession.isActive()) return;
+        if (!playlistId.equals(QueueSource.playlistId())) return;
+        mediaBrowserListenableFuture.addListener(() -> {
+            try {
+                MediaBrowser browser = mediaBrowserListenableFuture.get();
+                int at = Math.min(index, browser.getMediaItemCount());
+                browser.addMediaItem(at, MappingUtil.mapMediaItem(song));
+                enqueueDatabase(song, false, at);
+            } catch (ExecutionException | InterruptedException e) {
+                Log.e(TAG, "restorePlaylistSong", e);
+            }
+        }, MoreExecutors.directExecutor());
     }
 
     public static void removeRange(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture, List<Child> media, int fromItem, int toItem) {

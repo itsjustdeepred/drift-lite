@@ -90,7 +90,7 @@ class PlayerCoverFragment : Fragment() {
                                 browser.play()
                             } else {
                                 mediaBrowserListenableFuture?.let { future ->
-                                    MediaManager.startQueue(future, queueItems, page)
+                                    MediaManager.startPlaylist(future, queueItems, page, com.eddyizm.tempus.service.QueueSource.playlistId())
                                 }
                             }
                         }

@@ -186,7 +186,7 @@ class PlayerQueueBridge @JvmOverloads constructor(
                                         mediaBrowser.seekTo(clickedIndex, 0)
                                         mediaBrowser.play()
                                     } else {
-                                        MediaManager.startQueue(browserFuture, currentSnapshot, clickedIndex)
+                                        MediaManager.startPlaylist(browserFuture, currentSnapshot, clickedIndex, com.eddyizm.tempus.service.QueueSource.playlistId())
                                     }
                                 }
                             } catch (e: Exception) {

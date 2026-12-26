@@ -63,6 +63,7 @@ class MediaLibrarySessionCallback(
         return Futures.transform(future, { result ->
             val items = (result.value ?: emptyList()).filterNot { isPlaylistAction(it) }
             queueSourceCache[ConstantsAA.QUEUE_CACHED_SOURCE] = items
+            cachedSourcePlaylist = playlistOfNode(parentId)
             result
         }, MoreExecutors.directExecutor())
     }
@@ -85,6 +86,7 @@ class MediaLibrarySessionCallback(
         Log.d(TAG, "mediaId = ${firstItem.mediaId}, startIndex = $startIndex, startPositionMs = $startPositionMs")
 
         if (isRadio(firstItem)) {
+            QueueSource.set(null)
             QueueRepository().deleteAll()
             return super.onSetMediaItems(mediaSession, controller, mediaItems, 0, 0)
         }
@@ -96,6 +98,7 @@ class MediaLibrarySessionCallback(
             return Futures.transform(playlistActionItems(firstItem), { items ->
                 if (items.isEmpty()) throw NoSuchElementException("Empty playlist")
                 saveQueue(items)
+                QueueSource.set(sourcePlaylistOf(firstItem))
                 val start = if (shuffle) items.indices.random() else 0
                 MediaSession.MediaItemsWithStartPosition(items, start, 0)
             }, MoreExecutors.directExecutor())
@@ -107,18 +110,21 @@ class MediaLibrarySessionCallback(
                 resolveVoiceQuery(voiceQuery),
                 { resolved ->
                     saveQueue(resolved.mediaItems)
+                    QueueSource.set(null)
                     resolved
                 },
                 MoreExecutors.directExecutor()
             )
         }
 
+        val source = sourcePlaylistOf(firstItem)
         val futureQueue = resolveQueueForItem(firstItem, mediaItems)
 
         return Futures.transform(
             futureQueue,
             { resolvedItems ->
                 if (!resolvedItems.isNullOrEmpty()) saveQueue(resolvedItems)
+                QueueSource.set(source)
                 MediaSession.MediaItemsWithStartPosition(
                     resolvedItems ?: emptyList(),
                     startIndex,
@@ -127,6 +133,27 @@ class MediaLibrarySessionCallback(
             },
             MoreExecutors.directExecutor()
         )
+    }
+
+    // Drift: playlist behind the songs in queueSourceCache, null when they are not a playlist's
+    private var cachedSourcePlaylist: String? = null
+
+    /** Id of the playlist a browse node shows ("pl:" = a playlist kept on the phone), or null. */
+    private fun playlistOfNode(nodeId: String): String? = when {
+        nodeId.startsWith(DriftAuto.LIST_PREFIX + "pl:") -> nodeId.removePrefix(DriftAuto.LIST_PREFIX + "pl:")
+        nodeId.startsWith(ConstantsAA.PLAYLIST_ID) -> nodeId.removePrefix(ConstantsAA.PLAYLIST_ID).ifEmpty { null }
+        else -> null
+    }
+
+    /** The playlist a new queue starts from: tagged by the app, or picked in Android Auto. */
+    private fun sourcePlaylistOf(item: MediaItem): String? {
+        QueueSource.of(item)?.let { return it }
+        if (isPlaylistAction(item)) {
+            val id = item.mediaId.removePrefix(ConstantsAA.PLAY_ALL_PREFIX).removePrefix(ConstantsAA.SHUFFLE_ALL_PREFIX)
+            return if (DriftAuto.isPlaylistNode(id)) playlistOfNode(id) else id
+        }
+        val parentId = (item.requestMetadata.extras ?: item.mediaMetadata.extras)?.getString("parent_id")
+        return if (parentId?.startsWith(ConstantsAA.QUEUE_CACHED_SOURCE) == true) cachedSourcePlaylist else null
     }
 
     private fun saveQueue(items: List<MediaItem>) {
